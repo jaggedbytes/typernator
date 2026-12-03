@@ -154,6 +154,38 @@ export function submitWord(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
   return fireWord(snapshot, snapshot.buffer, seed);
 }
 
+export function sendWord(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
+  if (!snapshot.bank.includes(word)) return snapshot;
+  const bank = snapshot.bank.filter((entry) => entry !== word);
+  return {
+    ...snapshot,
+    bank: bank.length > 0 ? bank : refillBank(snapshot, seed),
+    buffer: '',
+    keystroke: 'idle',
+  };
+}
+
+export function landShot(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
+  const damage = word.length;
+  if (damage <= 0) return snapshot;
+  const blocks = applyDamage(snapshot.blocks, damage);
+  const score = snapshot.score + damage;
+  if (blocks.length === 0) {
+    const wave = snapshot.wave + 1;
+    return {
+      bank: pickWordBank(DICTIONARY, mixSeed(seed, wave), BANK_SIZE, snapshot.letterLength),
+      buffer: '',
+      blocks: createBlocks(wave),
+      wave,
+      score,
+      lastShot: word,
+      letterLength: snapshot.letterLength,
+      keystroke: 'idle',
+    };
+  }
+  return { ...snapshot, blocks, score, lastShot: word };
+}
+
 export function backspace(snapshot: PlaySnapshot): PlaySnapshot {
   if (!snapshot.buffer) {
     if (snapshot.keystroke === 'idle') return snapshot;
@@ -170,6 +202,8 @@ export type PlayStore = {
   backspace: () => void;
   fire: (word: string) => void;
   submit: () => void;
+  send: (word: string) => void;
+  land: (word: string) => void;
   changeLength: (direction: -1 | 1) => void;
   setLength: (length: number) => void;
 };
@@ -203,6 +237,12 @@ export function createPlayStore(seed: number): PlayStore {
     },
     submit() {
       publish(submitWord(snapshot, seed));
+    },
+    send(word) {
+      publish(sendWord(snapshot, word, seed));
+    },
+    land(word) {
+      publish(landShot(snapshot, word, seed));
     },
     changeLength(direction) {
       publish(changeLetterLength(snapshot, direction, seed));

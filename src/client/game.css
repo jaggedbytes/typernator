@@ -54,6 +54,7 @@ body {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+  overflow: hidden;
 }
 
 .word-input {
@@ -138,21 +139,34 @@ body {
 }
 
 .word-chip {
-  border: 2px solid transparent;
+  box-sizing: border-box;
+  border: 1px solid #ffffff;
   border-radius: 999px;
   padding: 8px 14px;
-  background: #f4efe4;
-  color: #171a22;
+  background: transparent;
+  color: #ffffff;
   font: inherit;
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
 }
 
-.word-chip.is-match {
-  border-color: #1faa55;
+.word-chip:focus-visible {
+  outline: 2px solid #ffc857;
+  outline-offset: 3px;
 }
 
 .word-chip .typed {
-  color: #178a45;
+  color: #3ddc84;
+}
+
+.word-shot {
+  position: fixed;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
 }

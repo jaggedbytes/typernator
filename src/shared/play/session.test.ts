@@ -7,7 +7,9 @@ import {
   changeLetterLength,
   createSnapshot,
   fireWord,
+  landShot,
   setLetterLength,
+  sendWord,
   submitWord,
   typeLetter,
   type PlaySnapshot,
@@ -161,4 +163,32 @@ test('a matching keystroke stays green and a miss leaves the buffer unchanged', 
   const edited = backspace(missed);
   assert.equal(edited.buffer, '');
   assert.equal(edited.keystroke, 'idle');
+});
+
+test('a sent word frees the next word before its shot lands', () => {
+  const snapshot: PlaySnapshot = {
+    bank: ['cat', 'cow'],
+    buffer: 'cat',
+    blocks: [{ hp: 4, maxHp: 4 }],
+    wave: 1,
+    score: 0,
+    lastShot: '',
+    letterLength: 3,
+    keystroke: 'match',
+  };
+
+  const sent = sendWord(snapshot, 'cat', 1);
+  assert.equal(sent.buffer, '');
+  assert.equal(sent.score, 0);
+  assert.equal(sent.blocks[0]?.hp, 4);
+  assert.deepEqual(sent.bank, ['cow']);
+
+  const next = typeLetter(typeLetter(typeLetter(sent, 'c', 1), 'o', 1), 'w', 1);
+  assert.equal(next.buffer, 'cow');
+  assert.equal(next.score, 0);
+
+  const landed = landShot(next, 'cat', 1);
+  assert.equal(landed.score, 3);
+  assert.equal(landed.blocks[0]?.hp, 1);
+  assert.equal(landed.buffer, 'cow');
 });

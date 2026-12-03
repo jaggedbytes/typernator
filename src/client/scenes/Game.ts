@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import type { Block } from '../../shared/play/session';
 import { playStore } from '../session';
+import { setActiveBlockAim } from '../ui/aim';
 
 export class Game extends Phaser.Scene {
   private graphics?: Phaser.GameObjects.Graphics;
@@ -39,11 +40,21 @@ export class Game extends Phaser.Scene {
     const x = Math.round((width - blockWidth) / 2);
 
     graphics.clear();
+    let nextAim: { cx: number; cy: number; gameWidth: number; gameHeight: number } | null = null;
     blocks.forEach((block, index) => {
       const y = Math.round(top + index * (blockHeight + gap));
       const active = index === blocks.length - 1;
+      if (active) {
+        nextAim = {
+          cx: x + blockWidth / 2,
+          cy: y + blockHeight / 2,
+          gameWidth: width,
+          gameHeight: height,
+        };
+      }
       this.drawBlock(graphics, block, x, y, blockWidth, blockHeight, active);
     });
+    setActiveBlockAim(nextAim);
   }
 
   private drawBlock(
