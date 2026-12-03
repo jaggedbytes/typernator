@@ -1,0 +1,146 @@
+import { DICTIONARY } from '../words/dictionary';
+import { mixSeed, pickWordBank } from '../words/pick-bank';
+
+export type Block = {
+  hp: number;
+  maxHp: number;
+};
+
+export type PlaySnapshot = {
+  bank: readonly string[];
+  buffer: string;
+  blocks: readonly Block[];
+  wave: number;
+  score: number;
+  lastShot: string;
+};
+
+const STACK_SIZE = 6;
+
+function createBlocks(wave: number): Block[] {
+  const base = 4 + (wave - 1) * 3;
+  const step = 2 + wave;
+  const blocks: Block[] = [];
+  for (let index = 0; index < STACK_SIZE; index += 1) {
+    const fromBottom = STACK_SIZE - 1 - index;
+    const maxHp = base + fromBottom * step;
+    blocks.push({ hp: maxHp, maxHp });
+  }
+  return blocks;
+}
+
+function applyDamage(blocks: readonly Block[], damage: number): Block[] {
+  const next = blocks.map((block) => ({ ...block }));
+  let remaining = damage;
+  for (let index = next.length - 1; index >= 0 && remaining > 0; index -= 1) {
+    const block = next[index];
+    if (!block) continue;
+    const dealt = Math.min(block.hp, remaining);
+    block.hp -= dealt;
+    remaining -= dealt;
+  }
+  return next.filter((block) => block.hp > 0);
+}
+
+export function createSnapshot(seed: number, wave = 1, score = 0): PlaySnapshot {
+  return {
+    bank: pickWordBank(DICTIONARY, mixSeed(seed, wave)),
+    buffer: '',
+    blocks: createBlocks(wave),
+    wave,
+    score,
+    lastShot: '',
+  };
+}
+
+function refillBank(snapshot: PlaySnapshot, seed: number): string[] {
+  return pickWordBank(DICTIONARY, mixSeed(seed, snapshot.wave * 1000 + snapshot.score + 1));
+}
+
+export function fireWord(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
+  if (!snapshot.bank.includes(word)) return snapshot;
+
+  const bank = snapshot.bank.filter((entry) => entry !== word);
+  const blocks = applyDamage(snapshot.blocks, word.length);
+  const score = snapshot.score + word.length;
+  const cleared = blocks.length === 0;
+
+  if (cleared) {
+    const wave = snapshot.wave + 1;
+    return {
+      bank: pickWordBank(DICTIONARY, mixSeed(seed, wave)),
+      buffer: '',
+      blocks: createBlocks(wave),
+      wave,
+      score,
+      lastShot: word,
+    };
+  }
+
+  return {
+    bank: bank.length > 0 ? bank : refillBank({ ...snapshot, score }, seed),
+    buffer: '',
+    blocks,
+    wave: snapshot.wave,
+    score,
+    lastShot: word,
+  };
+}
+
+export function typeLetter(snapshot: PlaySnapshot, letter: string, seed: number): PlaySnapshot {
+  if (!/^[a-z]$/.test(letter)) return snapshot;
+  const buffer = snapshot.buffer + letter;
+  const canContinue = snapshot.bank.some((word) => word.startsWith(buffer));
+  if (!canContinue) return snapshot;
+
+  const typed: PlaySnapshot = { ...snapshot, buffer };
+  const isExact = snapshot.bank.includes(buffer);
+  const hasLongerMatch = snapshot.bank.some(
+    (word) => word.length > buffer.length && word.startsWith(buffer)
+  );
+  if (!isExact || hasLongerMatch) return typed;
+  return fireWord(typed, buffer, seed);
+}
+
+export function backspace(snapshot: PlaySnapshot): PlaySnapshot {
+  if (!snapshot.buffer) return snapshot;
+  return { ...snapshot, buffer: snapshot.buffer.slice(0, -1) };
+}
+
+export type PlayStore = {
+  get: () => PlaySnapshot;
+  subscribe: (listener: () => void) => () => void;
+  typeLetter: (letter: string) => void;
+  backspace: () => void;
+  fire: (word: string) => void;
+};
+
+export function createPlayStore(seed: number): PlayStore {
+  let snapshot = createSnapshot(seed);
+  const listeners = new Set<() => void>();
+
+  const publish = (next: PlaySnapshot) => {
+    if (next === snapshot) return;
+    snapshot = next;
+    for (const listener of listeners) listener();
+  };
+
+  return {
+    get: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    typeLetter(letter) {
+      publish(typeLetter(snapshot, letter, seed));
+    },
+    backspace() {
+      publish(backspace(snapshot));
+    },
+    fire(word) {
+      publish(fireWord(snapshot, word, seed));
+    },
+  };
+}
