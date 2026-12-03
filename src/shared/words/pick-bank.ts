@@ -1,8 +1,8 @@
 import { DICTIONARY } from './dictionary';
 
-export const BANK_SIZE = 8;
+export const BANK_SIZE = 5;
 export const MIN_WORD_LENGTH = 3;
-export const MAX_WORD_LENGTH = 45;
+export const MAX_WORD_LENGTH = 12;
 
 type RandomSource = () => number;
 
@@ -29,7 +29,7 @@ function mulberry32(seed: number): RandomSource {
   };
 }
 
-function lengthsIn(dictionary: readonly string[]): number[] {
+export function availableLengths(dictionary: readonly string[] = DICTIONARY): number[] {
   const found = new Set<number>();
   for (const word of dictionary) {
     if (word.length >= MIN_WORD_LENGTH && word.length <= MAX_WORD_LENGTH) {
@@ -39,72 +39,34 @@ function lengthsIn(dictionary: readonly string[]): number[] {
   return [...found].sort((left, right) => left - right);
 }
 
-function chooseLengths(lengths: readonly number[], size: number): number[] {
-  if (lengths.length === 0 || size <= 0) return [];
-  if (lengths.length <= size) return [...lengths];
+export const LETTER_LENGTHS = availableLengths();
 
-  const chosen: number[] = [];
-  const used = new Set<number>();
-  for (let slot = 0; slot < size; slot += 1) {
-    const index = Math.round((slot * (lengths.length - 1)) / (size - 1));
-    let cursor = index;
-    while (cursor < lengths.length && used.has(lengths[cursor] ?? -1)) cursor += 1;
-    if (cursor >= lengths.length) {
-      cursor = index;
-      while (cursor >= 0 && used.has(lengths[cursor] ?? -1)) cursor -= 1;
-    }
-    const length = lengths[cursor];
-    if (length === undefined || used.has(length)) continue;
-    used.add(length);
-    chosen.push(length);
-  }
-  return chosen;
-}
-
-function pickWordOfLength(
-  dictionary: readonly string[],
-  length: number,
-  used: ReadonlySet<string>,
-  random: RandomSource
-): string | undefined {
-  const choices = dictionary.filter((word) => word.length === length && !used.has(word));
-  if (choices.length === 0) return undefined;
-  const index = Math.floor(random() * choices.length);
-  return choices[index];
+/** Keyboard 1 is the shortest bank, then each key adds one letter. 0 is the longest. */
+export function lengthForKey(key: string): number | undefined {
+  if (!/^[0-9]$/.test(key)) return undefined;
+  const digit = Number(key);
+  const length = digit === 0 ? MAX_WORD_LENGTH : MIN_WORD_LENGTH + digit - 1;
+  return LETTER_LENGTHS.includes(length) ? length : undefined;
 }
 
 export function pickWordBank(
   dictionary: readonly string[] = DICTIONARY,
   seed = 1,
-  size = BANK_SIZE
+  size = BANK_SIZE,
+  length = MIN_WORD_LENGTH
 ): string[] {
-  const random = mulberry32(seed);
-  const lengths = chooseLengths(lengthsIn(dictionary), size);
-  const used = new Set<string>();
-  const bank: string[] = [];
+  const choices = dictionary.filter((word) => word.length === length);
+  if (choices.length === 0 || size <= 0) return [];
 
-  for (const length of lengths) {
-    const word = pickWordOfLength(dictionary, length, used, random);
-    if (!word) continue;
-    used.add(word);
+  const random = mulberry32(seed);
+  const pool = [...choices];
+  const bank: string[] = [];
+  while (bank.length < size && pool.length > 0) {
+    const index = Math.floor(random() * pool.length);
+    const word = pool.splice(index, 1)[0];
+    if (!word) break;
     bank.push(word);
   }
 
-  if (bank.length < size) {
-    const remaining = dictionary.filter(
-      (word) =>
-        word.length >= MIN_WORD_LENGTH &&
-        word.length <= MAX_WORD_LENGTH &&
-        !used.has(word)
-    );
-    while (bank.length < size && remaining.length > 0) {
-      const index = Math.floor(random() * remaining.length);
-      const word = remaining.splice(index, 1)[0];
-      if (!word) break;
-      used.add(word);
-      bank.push(word);
-    }
-  }
-
-  return bank.sort((left, right) => left.length - right.length || left.localeCompare(right));
+  return bank.sort((left, right) => left.localeCompare(right));
 }

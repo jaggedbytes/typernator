@@ -1,5 +1,11 @@
 import { DICTIONARY } from '../words/dictionary';
-import { mixSeed, pickWordBank } from '../words/pick-bank';
+import {
+  BANK_SIZE,
+  LETTER_LENGTHS,
+  MIN_WORD_LENGTH,
+  mixSeed,
+  pickWordBank,
+} from '../words/pick-bank';
 
 export type Block = {
   hp: number;
@@ -13,6 +19,7 @@ export type PlaySnapshot = {
   wave: number;
   score: number;
   lastShot: string;
+  letterLength: number;
 };
 
 const STACK_SIZE = 6;
@@ -44,17 +51,23 @@ function applyDamage(blocks: readonly Block[], damage: number): Block[] {
 
 export function createSnapshot(seed: number, wave = 1, score = 0): PlaySnapshot {
   return {
-    bank: pickWordBank(DICTIONARY, mixSeed(seed, wave)),
+    bank: pickWordBank(DICTIONARY, mixSeed(seed, MIN_WORD_LENGTH), BANK_SIZE, MIN_WORD_LENGTH),
     buffer: '',
     blocks: createBlocks(wave),
     wave,
     score,
     lastShot: '',
+    letterLength: MIN_WORD_LENGTH,
   };
 }
 
 function refillBank(snapshot: PlaySnapshot, seed: number): string[] {
-  return pickWordBank(DICTIONARY, mixSeed(seed, snapshot.wave * 1000 + snapshot.score + 1));
+  return pickWordBank(
+    DICTIONARY,
+    mixSeed(seed, snapshot.wave * 1000 + snapshot.score + snapshot.letterLength),
+    BANK_SIZE,
+    snapshot.letterLength
+  );
 }
 
 export function fireWord(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
@@ -68,12 +81,13 @@ export function fireWord(snapshot: PlaySnapshot, word: string, seed: number): Pl
   if (cleared) {
     const wave = snapshot.wave + 1;
     return {
-      bank: pickWordBank(DICTIONARY, mixSeed(seed, wave)),
+      bank: pickWordBank(DICTIONARY, mixSeed(seed, wave), BANK_SIZE, snapshot.letterLength),
       buffer: '',
       blocks: createBlocks(wave),
       wave,
       score,
       lastShot: word,
+      letterLength: snapshot.letterLength,
     };
   }
 
@@ -84,7 +98,36 @@ export function fireWord(snapshot: PlaySnapshot, word: string, seed: number): Pl
     wave: snapshot.wave,
     score,
     lastShot: word,
+    letterLength: snapshot.letterLength,
   };
+}
+
+export function setLetterLength(
+  snapshot: PlaySnapshot,
+  length: number,
+  seed: number
+): PlaySnapshot {
+  if (!LETTER_LENGTHS.includes(length) || length === snapshot.letterLength) return snapshot;
+
+  return {
+    ...snapshot,
+    letterLength: length,
+    buffer: '',
+    bank: pickWordBank(DICTIONARY, mixSeed(seed, length), BANK_SIZE, length),
+  };
+}
+
+export function changeLetterLength(
+  snapshot: PlaySnapshot,
+  direction: -1 | 1,
+  seed: number
+): PlaySnapshot {
+  const currentIndex = LETTER_LENGTHS.indexOf(snapshot.letterLength);
+  const start = currentIndex === -1 ? 0 : currentIndex;
+  const nextIndex = Math.min(LETTER_LENGTHS.length - 1, Math.max(0, start + direction));
+  const nextLength = LETTER_LENGTHS[nextIndex];
+  if (nextLength === undefined) return snapshot;
+  return setLetterLength(snapshot, nextLength, seed);
 }
 
 export function typeLetter(snapshot: PlaySnapshot, letter: string, seed: number): PlaySnapshot {
@@ -113,6 +156,8 @@ export type PlayStore = {
   typeLetter: (letter: string) => void;
   backspace: () => void;
   fire: (word: string) => void;
+  changeLength: (direction: -1 | 1) => void;
+  setLength: (length: number) => void;
 };
 
 export function createPlayStore(seed: number): PlayStore {
@@ -141,6 +186,12 @@ export function createPlayStore(seed: number): PlayStore {
     },
     fire(word) {
       publish(fireWord(snapshot, word, seed));
+    },
+    changeLength(direction) {
+      publish(changeLetterLength(snapshot, direction, seed));
+    },
+    setLength(length) {
+      publish(setLetterLength(snapshot, length, seed));
     },
   };
 }

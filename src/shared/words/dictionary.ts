@@ -5,7 +5,7 @@
  * Copyright (c) 2022 Christoph Nakazawa.
  *
  * Every entry is lowercase a-z. Whole words on the LDNOOBW English list were checked
- * and excluded. This list tops out at 14 letters; the game still accepts up to 45.
+ * and excluded. This list tops out at 14 letters; the game offers lengths 3 through 12.
  */
 export const DICTIONARY: readonly string[] = `
 act

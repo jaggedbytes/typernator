@@ -63,6 +63,40 @@ body {
   color: #b7b1a6;
 }
 
+.word-bank-length {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.length-step {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4efe4;
+  color: #171a22;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.length-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.length-label {
+  min-width: 6.5em;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffc857;
+}
+
 .word-bank-list {
   display: flex;
   flex-wrap: wrap;
