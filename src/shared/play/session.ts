@@ -12,6 +12,8 @@ export type Block = {
   maxHp: number;
 };
 
+export type Keystroke = 'idle' | 'match' | 'miss';
+
 export type PlaySnapshot = {
   bank: readonly string[];
   buffer: string;
@@ -20,6 +22,7 @@ export type PlaySnapshot = {
   score: number;
   lastShot: string;
   letterLength: number;
+  keystroke: Keystroke;
 };
 
 const STACK_SIZE = 6;
@@ -58,6 +61,7 @@ export function createSnapshot(seed: number, wave = 1, score = 0): PlaySnapshot 
     score,
     lastShot: '',
     letterLength: MIN_WORD_LENGTH,
+    keystroke: 'idle',
   };
 }
 
@@ -88,6 +92,7 @@ export function fireWord(snapshot: PlaySnapshot, word: string, seed: number): Pl
       score,
       lastShot: word,
       letterLength: snapshot.letterLength,
+      keystroke: 'idle',
     };
   }
 
@@ -99,6 +104,7 @@ export function fireWord(snapshot: PlaySnapshot, word: string, seed: number): Pl
     score,
     lastShot: word,
     letterLength: snapshot.letterLength,
+    keystroke: 'idle',
   };
 }
 
@@ -113,6 +119,7 @@ export function setLetterLength(
     ...snapshot,
     letterLength: length,
     buffer: '',
+    keystroke: 'idle',
     bank: pickWordBank(DICTIONARY, mixSeed(seed, length), BANK_SIZE, length),
   };
 }
@@ -134,20 +141,26 @@ export function typeLetter(snapshot: PlaySnapshot, letter: string, seed: number)
   if (!/^[a-z]$/.test(letter)) return snapshot;
   const buffer = snapshot.buffer + letter;
   const canContinue = snapshot.bank.some((word) => word.startsWith(buffer));
-  if (!canContinue) return snapshot;
+  if (!canContinue) return { ...snapshot, keystroke: 'miss' };
 
-  const typed: PlaySnapshot = { ...snapshot, buffer };
-  const isExact = snapshot.bank.includes(buffer);
-  const hasLongerMatch = snapshot.bank.some(
-    (word) => word.length > buffer.length && word.startsWith(buffer)
-  );
-  if (!isExact || hasLongerMatch) return typed;
-  return fireWord(typed, buffer, seed);
+  return { ...snapshot, buffer, keystroke: 'match' };
+}
+
+export function submitWord(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
+  if (!snapshot.bank.includes(snapshot.buffer)) {
+    if (!snapshot.buffer) return snapshot;
+    return { ...snapshot, keystroke: 'miss' };
+  }
+  return fireWord(snapshot, snapshot.buffer, seed);
 }
 
 export function backspace(snapshot: PlaySnapshot): PlaySnapshot {
-  if (!snapshot.buffer) return snapshot;
-  return { ...snapshot, buffer: snapshot.buffer.slice(0, -1) };
+  if (!snapshot.buffer) {
+    if (snapshot.keystroke === 'idle') return snapshot;
+    return { ...snapshot, keystroke: 'idle' };
+  }
+  const buffer = snapshot.buffer.slice(0, -1);
+  return { ...snapshot, buffer, keystroke: buffer.length > 0 ? 'match' : 'idle' };
 }
 
 export type PlayStore = {
@@ -156,6 +169,7 @@ export type PlayStore = {
   typeLetter: (letter: string) => void;
   backspace: () => void;
   fire: (word: string) => void;
+  submit: () => void;
   changeLength: (direction: -1 | 1) => void;
   setLength: (length: number) => void;
 };
@@ -186,6 +200,9 @@ export function createPlayStore(seed: number): PlayStore {
     },
     fire(word) {
       publish(fireWord(snapshot, word, seed));
+    },
+    submit() {
+      publish(submitWord(snapshot, seed));
     },
     changeLength(direction) {
       publish(changeLetterLength(snapshot, direction, seed));

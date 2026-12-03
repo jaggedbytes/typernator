@@ -15,59 +15,99 @@ body {
 }
 
 #game-container {
+  position: relative;
   flex: 1;
   min-height: 0;
   width: 100%;
+}
+
+#hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  margin: 0;
+  padding: 16px 16px 8px;
+  pointer-events: none;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c8c1b4;
 }
 
 #word-bank {
   flex: 0 0 auto;
   max-height: 42vh;
   overflow: auto;
-  padding: 12px 16px 16px;
+  padding: 16px 16px 14px;
   background: #10131a;
   border-top: 1px solid #2a3142;
 }
 
-.word-bank-status,
-.word-bank-hint,
-.word-bank-buffer {
-  margin: 0;
+.word-bank-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
-.word-bank-status {
-  font-family: ui-monospace, 'Cascadia Code', monospace;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #c8c1b4;
-}
-
-.word-bank-buffer {
-  min-height: 1.4em;
-  margin-top: 6px;
+.word-input {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  margin: 14px 0 0;
   font-family: ui-monospace, 'Cascadia Code', monospace;
   font-size: 28px;
-  line-height: 1.2;
-  color: #ffc857;
+  line-height: 1;
+  letter-spacing: 0.08em;
 }
 
-.word-bank-buffer.is-empty {
-  color: #8d8678;
-  font-size: 18px;
+.word-input-text {
+  color: #3ddc84;
 }
 
-.word-bank-hint {
-  margin-top: 8px;
-  font-size: 13px;
-  color: #b7b1a6;
+.word-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  background: #c8c1b4;
+  animation: caret-blink 1.05s steps(1) infinite;
+}
+
+.word-input.is-match .word-caret {
+  background: #3ddc84;
+}
+
+.word-input.is-miss .word-caret {
+  background: #ff4d4d;
+  animation-duration: 0.45s;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word-caret {
+    animation: none;
+  }
 }
 
 .word-bank-length {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .length-step {
@@ -97,17 +137,10 @@ body {
   color: #ffc857;
 }
 
-.word-bank-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
 .word-chip {
-  border: 0;
+  border: 2px solid transparent;
   border-radius: 999px;
-  padding: 10px 14px;
+  padding: 8px 14px;
   background: #f4efe4;
   color: #171a22;
   font: inherit;
@@ -117,9 +150,9 @@ body {
 }
 
 .word-chip.is-match {
-  background: #ffc857;
+  border-color: #1faa55;
 }
 
-.word-chip.is-exact {
-  outline: 2px solid #171a22;
+.word-chip .typed {
+  color: #178a45;
 }

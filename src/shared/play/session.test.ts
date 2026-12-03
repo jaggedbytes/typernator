@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import { DICTIONARY } from '../words/dictionary';
 import { lengthForKey, LETTER_LENGTHS, MAX_WORD_LENGTH, pickWordBank } from '../words/pick-bank';
 import {
+  backspace,
   changeLetterLength,
   createSnapshot,
   fireWord,
   setLetterLength,
+  submitWord,
   typeLetter,
   type PlaySnapshot,
 } from './session';
@@ -94,13 +96,24 @@ test('typing a bank word damages the nearest block by its length', () => {
     score: 0,
     lastShot: '',
     letterLength: 3,
+    keystroke: 'idle',
   };
 
   const typed = typeLetter(typeLetter(typeLetter(snapshot, 'c', 1), 'a', 1), 't', 1);
-  assert.equal(typed.lastShot, 'cat');
-  assert.equal(typed.score, 3);
-  assert.equal(typed.blocks.at(-1)?.hp, 1);
-  assert.deepEqual(typed.bank, ['planet']);
+  assert.equal(typed.buffer, 'cat');
+  assert.equal(typed.keystroke, 'match');
+  assert.equal(typed.score, 0);
+
+  const early = submitWord(typeLetter(snapshot, 'c', 1), 1);
+  assert.equal(early.buffer, 'c');
+  assert.equal(early.keystroke, 'miss');
+  assert.equal(early.score, 0);
+
+  const submitted = submitWord(typed, 1);
+  assert.equal(submitted.lastShot, 'cat');
+  assert.equal(submitted.score, 3);
+  assert.equal(submitted.blocks.at(-1)?.hp, 1);
+  assert.deepEqual(submitted.bank, ['planet']);
 });
 
 test('a longer word carries leftover damage into the next block', () => {
@@ -115,10 +128,37 @@ test('a longer word carries leftover damage into the next block', () => {
     score: 0,
     lastShot: '',
     letterLength: 6,
+    keystroke: 'idle',
   };
 
   const fired = fireWord(snapshot, 'planet', 1);
   assert.equal(fired.score, 6);
   assert.equal(fired.blocks.length, 1);
   assert.equal(fired.blocks[0]?.hp, 8);
+});
+
+test('a matching keystroke stays green and a miss leaves the buffer unchanged', () => {
+  const snapshot: PlaySnapshot = {
+    bank: ['cat', 'cow'],
+    buffer: '',
+    blocks: [{ hp: 4, maxHp: 4 }],
+    wave: 1,
+    score: 0,
+    lastShot: '',
+    letterLength: 3,
+    keystroke: 'idle',
+  };
+
+  const matched = typeLetter(snapshot, 'c', 1);
+  assert.equal(matched.buffer, 'c');
+  assert.equal(matched.keystroke, 'match');
+
+  const missed = typeLetter(matched, 'z', 1);
+  assert.equal(missed.buffer, 'c');
+  assert.equal(missed.keystroke, 'miss');
+  assert.notEqual(typeLetter(missed, 'q', 1), missed);
+
+  const edited = backspace(missed);
+  assert.equal(edited.buffer, '');
+  assert.equal(edited.keystroke, 'idle');
 });

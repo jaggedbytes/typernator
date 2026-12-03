@@ -32,14 +32,15 @@ export class Game extends Phaser.Scene {
     const height = this.scale.height;
     const margin = 28;
     const gap = 8;
-    const available = Math.max(blocks.length * 16, height - 32);
+    const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 12;
+    const available = Math.max(blocks.length * 16, height - top - 16);
     const blockHeight = Math.min(40, (available - gap * Math.max(0, blocks.length - 1)) / Math.max(blocks.length, 1));
     const blockWidth = Math.max(180, Math.min(width - margin * 2, 640));
     const x = Math.round((width - blockWidth) / 2);
 
     graphics.clear();
     blocks.forEach((block, index) => {
-      const y = Math.round(16 + index * (blockHeight + gap));
+      const y = Math.round(top + index * (blockHeight + gap));
       const active = index === blocks.length - 1;
       this.drawBlock(graphics, block, x, y, blockWidth, blockHeight, active);
     });

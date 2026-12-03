@@ -4,12 +4,14 @@ import { lengthForKey, LETTER_LENGTHS } from '../../shared/words/pick-bank';
 export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   root.replaceChildren();
 
-  const status = document.createElement('p');
-  status.className = 'word-bank-status';
+  const list = document.createElement('div');
+  list.className = 'word-bank-list';
+  list.setAttribute('role', 'group');
+  list.setAttribute('aria-label', 'Word bank');
 
-  const buffer = document.createElement('p');
-  buffer.className = 'word-bank-buffer';
-  buffer.setAttribute('aria-live', 'polite');
+  const input = document.createElement('p');
+  input.className = 'word-input';
+  input.setAttribute('aria-live', 'polite');
 
   const lengthControl = document.createElement('div');
   lengthControl.className = 'word-bank-length';
@@ -36,47 +38,47 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   });
 
   lengthControl.append(shorter, lengthLabel, longer);
-
-  const hint = document.createElement('p');
-  hint.className = 'word-bank-hint';
-  hint.textContent = '1 is 3 letters, 0 is 12. Left and right step.';
-
-  const list = document.createElement('div');
-  list.className = 'word-bank-list';
-  list.setAttribute('role', 'group');
-  list.setAttribute('aria-label', 'Word bank');
-
-  root.append(status, lengthControl, buffer, list, hint);
+  root.append(list, input, lengthControl);
 
   const render = () => {
     const snapshot = store.get();
-    const target = snapshot.blocks.at(-1);
-    status.textContent = target
-      ? `Wave ${snapshot.wave} · score ${snapshot.score} · block ${target.hp}`
-      : `Wave ${snapshot.wave} · score ${snapshot.score}`;
-
     const shortest = LETTER_LENGTHS[0] ?? snapshot.letterLength;
     const longest = LETTER_LENGTHS.at(-1) ?? snapshot.letterLength;
     lengthLabel.textContent = `${snapshot.letterLength} letters`;
     shorter.disabled = snapshot.letterLength <= shortest;
     longer.disabled = snapshot.letterLength >= longest;
 
-    buffer.textContent = snapshot.buffer || 'Type a word';
-    buffer.classList.toggle('is-empty', snapshot.buffer.length === 0);
-    hint.textContent = snapshot.lastShot
-      ? `${snapshot.lastShot} hit for ${snapshot.lastShot.length}`
-      : '1 is 3 letters, 0 is 12. Left and right step.';
+    input.classList.toggle('is-match', snapshot.keystroke === 'match');
+    input.classList.toggle('is-miss', snapshot.keystroke === 'miss');
+    input.replaceChildren();
+    if (snapshot.buffer.length > 0) {
+      const typed = document.createElement('span');
+      typed.className = 'word-input-text';
+      typed.textContent = snapshot.buffer;
+      input.append(typed);
+    }
+    const caret = document.createElement('span');
+    caret.className = 'word-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    input.append(caret);
+    input.setAttribute('aria-label', snapshot.buffer ? `Typed ${snapshot.buffer}` : 'Type a word');
 
     list.replaceChildren();
     for (const word of snapshot.bank) {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'word-chip';
-      chip.textContent = word;
       chip.title = `${word.length} letters`;
       const matching = snapshot.buffer.length > 0 && word.startsWith(snapshot.buffer);
       chip.classList.toggle('is-match', matching);
-      chip.classList.toggle('is-exact', word === snapshot.buffer);
+      if (matching) {
+        const prefix = document.createElement('span');
+        prefix.className = 'typed';
+        prefix.textContent = word.slice(0, snapshot.buffer.length);
+        chip.append(prefix, document.createTextNode(word.slice(snapshot.buffer.length)));
+      } else {
+        chip.textContent = word;
+      }
       chip.addEventListener('click', () => {
         store.fire(word);
       });
@@ -100,6 +102,11 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     if (keyedLength !== undefined) {
       event.preventDefault();
       store.setLength(keyedLength);
+      return;
+    }
+    if (event.key === ' ') {
+      event.preventDefault();
+      store.submit();
       return;
     }
     if (event.key === 'Backspace') {
