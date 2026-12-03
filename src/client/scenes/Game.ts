@@ -40,7 +40,7 @@ export class Game extends Phaser.Scene {
     const x = Math.round((width - blockWidth) / 2);
 
     graphics.clear();
-    let nextAim: { cx: number; cy: number; gameWidth: number; gameHeight: number } | null = null;
+    let nextAim: { cx: number; cy: number; width: number; gameWidth: number; gameHeight: number } | null = null;
     blocks.forEach((block, index) => {
       const y = Math.round(top + index * (blockHeight + gap));
       const active = index === blocks.length - 1;
@@ -48,6 +48,7 @@ export class Game extends Phaser.Scene {
         nextAim = {
           cx: x + blockWidth / 2,
           cy: y + blockHeight / 2,
+          width: blockWidth,
           gameWidth: width,
           gameHeight: height,
         };

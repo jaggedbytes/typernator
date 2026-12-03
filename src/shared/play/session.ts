@@ -165,8 +165,12 @@ export function sendWord(snapshot: PlaySnapshot, word: string, seed: number): Pl
   };
 }
 
-export function landShot(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
-  const damage = word.length;
+function settleDamage(
+  snapshot: PlaySnapshot,
+  damage: number,
+  seed: number,
+  lastShot: string
+): PlaySnapshot {
   if (damage <= 0) return snapshot;
   const blocks = applyDamage(snapshot.blocks, damage);
   const score = snapshot.score + damage;
@@ -178,12 +182,20 @@ export function landShot(snapshot: PlaySnapshot, word: string, seed: number): Pl
       blocks: createBlocks(wave),
       wave,
       score,
-      lastShot: word,
+      lastShot,
       letterLength: snapshot.letterLength,
       keystroke: 'idle',
     };
   }
-  return { ...snapshot, blocks, score, lastShot: word };
+  return { ...snapshot, blocks, score, lastShot };
+}
+
+export function landShot(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
+  return settleDamage(snapshot, word.length, seed, word);
+}
+
+export function landLetter(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
+  return settleDamage(snapshot, 1, seed, snapshot.lastShot);
 }
 
 export function backspace(snapshot: PlaySnapshot): PlaySnapshot {
@@ -204,6 +216,7 @@ export type PlayStore = {
   submit: () => void;
   send: (word: string) => void;
   land: (word: string) => void;
+  landLetter: () => void;
   changeLength: (direction: -1 | 1) => void;
   setLength: (length: number) => void;
 };
@@ -243,6 +256,9 @@ export function createPlayStore(seed: number): PlayStore {
     },
     land(word) {
       publish(landShot(snapshot, word, seed));
+    },
+    landLetter() {
+      publish(landLetter(snapshot, seed));
     },
     changeLength(direction) {
       publish(changeLetterLength(snapshot, direction, seed));

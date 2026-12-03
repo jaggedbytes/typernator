@@ -1,9 +1,16 @@
 import type { PlayStore } from '../../shared/play/session';
 import { lengthForKey, LETTER_LENGTHS } from '../../shared/words/pick-bank';
-import { activeBlockCenter } from './aim';
+import { activeBlockTarget } from './aim';
 
-const MORPH_MS = 260;
-const FLIGHT_MS = 460;
+const LIFT_MS = 280;
+const OUTLINE_MS = 220;
+const SPREAD_MS = 680;
+const SPREAD_GAP = 36;
+const SPIN_MS = 560;
+const CIRCLE_MS = 360;
+const CIRCLE_SIZE = 20;
+const LAUNCH_MS = 250;
+const FLIGHT_MS = 860;
 const SLIDE_MS = 300;
 const FLY_MS = 420;
 
@@ -55,11 +62,9 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     }
     const shot = createShot(chip);
     store.send(word);
-    void animateShot(shot)
-      .catch(() => undefined)
-      .then(() => {
-        store.land(word);
-      });
+    void animateShot(shot, () => {
+      store.landLetter();
+    }).catch(() => undefined);
   };
 
   const render = () => {
@@ -179,16 +184,19 @@ function paintWord(chip: HTMLElement, word: string, buffer: string): void {
 
 function createShot(chip: HTMLElement): HTMLElement {
   const rect = chip.getBoundingClientRect();
-  const shot = chip.cloneNode(true);
-  if (!(shot instanceof HTMLElement)) return chip;
-  shot.classList.add('word-shot');
-  shot.style.backgroundImage = 'none';
-  shot.style.backgroundColor = 'transparent';
-  shot.style.border = '1px solid #3ddc84';
+  const shot = document.createElement('span');
+  shot.className = 'word-shot';
+  shot.dataset.word = chip.dataset.word ?? '';
   shot.style.left = `${rect.left}px`;
   shot.style.top = `${rect.top}px`;
   shot.style.width = `${rect.width}px`;
   shot.style.height = `${rect.height}px`;
+  for (const character of chip.dataset.word ?? '') {
+    const glyph = document.createElement('span');
+    glyph.className = 'shot-glyph';
+    glyph.textContent = character;
+    shot.append(glyph);
+  }
   document.body.append(shot);
   return shot;
 }
@@ -220,65 +228,229 @@ function slideBank(list: HTMLElement, previous: ReadonlyMap<string, number>): vo
   }
 }
 
-async function animateShot(shot: HTMLElement): Promise<void> {
-  const rect = shot.getBoundingClientRect();
-  for (const child of shot.querySelectorAll('.typed')) {
-    if (!(child instanceof HTMLElement)) continue;
-    void child.animate([{ color: getComputedStyle(child).color }, { color: 'transparent' }], {
-      duration: MORPH_MS,
-      easing: 'ease-in-out',
-      fill: 'forwards',
-    });
-  }
-
-  const diameter = rect.height;
-  const left = rect.left + (rect.width - diameter) / 2;
+async function animateShot(shot: HTMLElement, strike: () => void): Promise<void> {
+  const released: HTMLElement[] = [];
+  let queued = false;
   try {
-    await shot.animate(
-      [
-        {
-          left: `${rect.left}px`,
-          top: `${rect.top}px`,
-          width: `${rect.width}px`,
-          height: `${rect.height}px`,
-          borderRadius: '999px',
-          backgroundColor: 'transparent',
-          borderColor: '#3ddc84',
-          color: '#ffffff',
-        },
-        {
-          left: `${left}px`,
-          top: `${rect.top}px`,
-          width: `${diameter}px`,
-          height: `${diameter}px`,
-          borderRadius: '50%',
-          backgroundColor: '#3ddc84',
-          borderColor: '#3ddc84',
-          color: 'transparent',
-        },
-      ],
-      { duration: MORPH_MS, easing: 'ease-in-out', fill: 'forwards' }
-    ).finished;
-    await flyToBlock(shot);
+    await liftOutOfBank(shot);
+    await shot.animate([{ borderColor: '#3ddc84' }, { borderColor: 'transparent' }], {
+      duration: OUTLINE_MS,
+      easing: 'ease-out',
+      fill: 'forwards',
+    }).finished;
+    const letters = releaseLetters(shot);
+    released.push(...letters);
+    shot.remove();
+    if (letters.length === 0) return;
+    await spreadAndSpin(letters);
+    const ranks = letters.map((_, index) => (letters.length === 1 ? 0.5 : index / (letters.length - 1)));
+    queueLetters(letters, ranks, strike);
+    queued = true;
   } finally {
     shot.remove();
+    if (!queued) {
+      for (const letter of released) letter.remove();
+    }
   }
 }
 
-function flyToBlock(shot: HTMLElement): Promise<void> {
+function releaseLetters(shot: HTMLElement): HTMLElement[] {
+  const placed: { glyph: HTMLElement; left: number; top: number }[] = [];
+  for (const glyph of shot.querySelectorAll('.shot-glyph')) {
+    if (!(glyph instanceof HTMLElement)) continue;
+    const bounds = glyph.getBoundingClientRect();
+    placed.push({ glyph, left: bounds.left, top: bounds.top });
+  }
+  const letters: HTMLElement[] = [];
+  for (const { glyph, left, top } of placed) {
+    glyph.classList.remove('shot-glyph');
+    glyph.classList.add('word-letter');
+    glyph.style.left = `${left}px`;
+    glyph.style.top = `${top}px`;
+    document.body.append(glyph);
+    letters.push(glyph);
+  }
+  return letters;
+}
+
+function spreadAndSpin(letters: readonly HTMLElement[]): Promise<void> {
+  const centers = letters.map((letter) => {
+    const bounds = letter.getBoundingClientRect();
+    return bounds.left + bounds.width / 2;
+  });
+  const origin = ((centers[0] ?? 0) + (centers.at(-1) ?? 0)) / 2;
+  return Promise.all(
+    letters.map((letter, index) => {
+      const bounds = letter.getBoundingClientRect();
+      const dx = origin + (index - (letters.length - 1) / 2) * SPREAD_GAP - (bounds.left + bounds.width / 2);
+      letter.animate([{ rotate: '0deg' }, { rotate: '360deg' }], {
+        duration: SPIN_MS,
+        iterations: Infinity,
+        easing: 'linear',
+      });
+      const spread = letter.animate([{ translate: '0px 0px' }, { translate: `${dx}px 0px` }], {
+        duration: SPREAD_MS,
+        easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        fill: 'forwards',
+      });
+      return spread.finished.then(() => {
+        spread.cancel();
+        letter.style.left = `${bounds.left + dx}px`;
+        letter.style.top = `${bounds.top}px`;
+      });
+    })
+  ).then(() => undefined);
+}
+
+function fillCircle(letter: HTMLElement): Promise<void> {
+  const left = Number.parseFloat(letter.style.left);
+  const top = Number.parseFloat(letter.style.top);
+  const width = letter.offsetWidth;
+  const height = letter.offsetHeight;
+  const nextLeft = left + width / 2 - CIRCLE_SIZE / 2;
+  const nextTop = top + height / 2 - CIRCLE_SIZE / 2;
+  const morph = letter.animate(
+    [
+      {
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+        borderRadius: '0px',
+        backgroundColor: 'transparent',
+        color: '#3ddc84',
+      },
+      {
+        left: `${nextLeft}px`,
+        top: `${nextTop}px`,
+        width: `${CIRCLE_SIZE}px`,
+        height: `${CIRCLE_SIZE}px`,
+        borderRadius: '50%',
+        backgroundColor: '#3ddc84',
+        color: 'transparent',
+      },
+    ],
+    { duration: CIRCLE_MS, easing: 'ease-in-out', fill: 'forwards' }
+  );
+  return morph.finished.then(() => {
+    morph.cancel();
+    letter.style.left = `${nextLeft}px`;
+    letter.style.top = `${nextTop}px`;
+    letter.style.width = `${CIRCLE_SIZE}px`;
+    letter.style.height = `${CIRCLE_SIZE}px`;
+    letter.style.borderRadius = '50%';
+    letter.style.backgroundColor = '#3ddc84';
+    letter.style.color = 'transparent';
+    letter.textContent = '';
+  });
+}
+
+type PendingLetter = {
+  letter: HTMLElement;
+  rank: number;
+  strike: () => void;
+};
+
+const pending: PendingLetter[] = [];
+let draining = false;
+
+function queueLetters(letters: readonly HTMLElement[], ranks: readonly number[], strike: () => void): void {
+  letters.forEach((letter, index) => {
+    pending.push({ letter, rank: ranks[index] ?? 0.5, strike });
+  });
+  void drain();
+}
+
+async function drain(): Promise<void> {
+  if (draining) return;
+  draining = true;
+  try {
+    while (pending.length > 0) {
+      const next = pending.shift();
+      if (!next) break;
+      void fillCircle(next.letter)
+        .then(() => flyLetter(next.letter, next.rank))
+        .then(
+          () => {
+            next.strike();
+            next.letter.remove();
+          },
+          () => {
+            next.letter.remove();
+          }
+        );
+      if (pending.length > 0) await wait(LAUNCH_MS);
+    }
+  } finally {
+    draining = false;
+    if (pending.length > 0) void drain();
+  }
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+function liftOutOfBank(shot: HTMLElement): Promise<void> {
   const start = shot.getBoundingClientRect();
-  const target = activeBlockCenter() ?? centerOf(document.getElementById('game-container'));
-  const dx = target.x - (start.left + start.width / 2);
-  const dy = target.y - (start.top + start.height / 2);
+  const bankTop = document.getElementById('word-bank')?.getBoundingClientRect().top ?? start.top;
+  const dy = Math.min(-36, bankTop - 12 - start.bottom);
   return shot
+    .animate([{ transform: 'translateY(0px)' }, { transform: `translateY(${dy}px)` }], {
+      duration: LIFT_MS,
+      easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      fill: 'forwards',
+    })
+    .finished.then(() => undefined);
+}
+
+function flyLetter(letter: HTMLElement, rank: number): Promise<void> {
+  const start = letter.getBoundingClientRect();
+  const fromX = start.left + start.width / 2;
+  const fromY = start.top + start.height / 2;
+  const elapsed = currentSpin(letter);
+  const fallback = centerOf(document.getElementById('game-container'));
+  const target = activeBlockTarget() ?? { ...fallback, width: 320 };
+  const landX = target.x - fromX;
+  const landY = target.y - fromY;
+  const frames = 32;
+  return letter
     .animate(
-      [
-        { transform: 'translate(0px, 0px) scale(1)' },
-        { transform: `translate(${dx}px, ${dy}px) scale(0.72)` },
-      ],
-      { duration: FLIGHT_MS, easing: 'cubic-bezier(0.4, 0, 0.9, 0.45)', fill: 'forwards' }
+      Array.from({ length: frames }, (_, index) => {
+        const t = index / (frames - 1);
+        const point = spellPoint(t, landX, landY, rank);
+        const angle = ((elapsed + t * FLIGHT_MS) / SPIN_MS) * 360;
+        return {
+          transform: `translate(${point.x}px, ${point.y}px) rotate(${angle}deg) scale(${1 - t * 0.12})`,
+          offset: t,
+        };
+      }),
+      { duration: FLIGHT_MS, easing: 'linear', fill: 'forwards' }
     )
     .finished.then(() => undefined);
+}
+
+function currentSpin(letter: HTMLElement): number {
+  const spin = letter.getAnimations().find((animation) => animation.effect?.getTiming().duration === SPIN_MS);
+  const elapsed = Number(spin?.currentTime ?? 0);
+  spin?.cancel();
+  return elapsed;
+}
+
+function spellPoint(t: number, landX: number, landY: number, rank: number): { x: number; y: number } {
+  const surge = (Math.exp(3.4 * t) - 1) / (Math.exp(3.4) - 1);
+  const length = Math.hypot(landX, landY) || 1;
+  const side = rank - 0.5;
+  const envelope = Math.sin(Math.PI * t) ** 2;
+  const phase = side * 3.4;
+  const flow = Math.sin(t * Math.PI * 2 + phase) + Math.sin(t * Math.PI * 3.2 + phase * 1.4) * 0.4;
+  const amp = 18 + Math.abs(side) * 16;
+  return {
+    x: landX * surge + (-landY / length) * amp * flow * envelope,
+    y: landY * surge + (landX / length) * amp * flow * envelope,
+  };
 }
 
 function centerOf(node: HTMLElement | null): { x: number; y: number } {

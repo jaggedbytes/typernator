@@ -1,6 +1,7 @@
 type Aim = {
   cx: number;
   cy: number;
+  width: number;
   gameWidth: number;
   gameHeight: number;
 };
@@ -11,7 +12,7 @@ export function setActiveBlockAim(next: Aim | null): void {
   aim = next;
 }
 
-export function activeBlockCenter(): { x: number; y: number } | null {
+export function activeBlockTarget(): { x: number; y: number; width: number } | null {
   const canvas = document.querySelector('#game-container canvas');
   if (!aim || !(canvas instanceof HTMLCanvasElement)) return null;
   if (aim.gameWidth === 0 || aim.gameHeight === 0) return null;
@@ -19,5 +20,6 @@ export function activeBlockCenter(): { x: number; y: number } | null {
   return {
     x: bounds.left + (aim.cx / aim.gameWidth) * bounds.width,
     y: bounds.top + (aim.cy / aim.gameHeight) * bounds.height,
+    width: (aim.width / aim.gameWidth) * bounds.width,
   };
 }

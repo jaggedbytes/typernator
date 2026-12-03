@@ -7,6 +7,7 @@ import {
   changeLetterLength,
   createSnapshot,
   fireWord,
+  landLetter,
   landShot,
   setLetterLength,
   sendWord,
@@ -191,4 +192,27 @@ test('a sent word frees the next word before its shot lands', () => {
   assert.equal(landed.score, 3);
   assert.equal(landed.blocks[0]?.hp, 1);
   assert.equal(landed.buffer, 'cow');
+});
+
+test('letters damage the block one at a time and leave the typed word alone', () => {
+  const snapshot: PlaySnapshot = {
+    bank: ['cow'],
+    buffer: 'co',
+    blocks: [{ hp: 4, maxHp: 4 }],
+    wave: 1,
+    score: 0,
+    lastShot: '',
+    letterLength: 3,
+    keystroke: 'match',
+  };
+
+  const first = landLetter(snapshot, 1);
+  assert.equal(first.score, 1);
+  assert.equal(first.blocks[0]?.hp, 3);
+  assert.equal(first.buffer, 'co');
+  assert.deepEqual(first.bank, ['cow']);
+
+  const second = landLetter(first, 1);
+  assert.equal(second.score, 2);
+  assert.equal(second.blocks[0]?.hp, 2);
 });

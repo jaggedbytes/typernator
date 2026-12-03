@@ -55,6 +55,7 @@ body {
   justify-content: center;
   gap: 8px;
   overflow: hidden;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
 }
 
 .word-input {
@@ -141,7 +142,7 @@ body {
 .word-chip {
   --typed: 0%;
   box-sizing: border-box;
-  border: 1px solid transparent;
+  border: 2px solid transparent;
   border-radius: 999px;
   padding: 8px 14px;
   background-color: transparent;
@@ -151,7 +152,7 @@ body {
   background-origin: border-box;
   background-clip: padding-box, border-box;
   color: #ffffff;
-  font: inherit;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
   font-size: 16px;
   line-height: 1;
 }
@@ -163,10 +164,34 @@ body {
 .word-shot {
   position: fixed;
   z-index: 20;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin: 0;
-  overflow: hidden;
+  border: 2px solid #3ddc84;
+  border-radius: 999px;
+  background: transparent;
+  color: #3ddc84;
+  pointer-events: none;
+}
+
+.shot-glyph {
+  color: #3ddc84;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.word-letter {
+  position: fixed;
+  z-index: 21;
+  margin: 0;
+  box-sizing: border-box;
+  transform-origin: center;
+  color: #3ddc84;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 16px;
+  line-height: 1;
   pointer-events: none;
 }
