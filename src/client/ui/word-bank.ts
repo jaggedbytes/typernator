@@ -46,7 +46,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   lengthControl.append(shorter, lengthLabel, longer);
   root.append(list, input, lengthControl);
 
-  const launch = (chip: HTMLButtonElement, word: string) => {
+  const launch = (chip: HTMLElement, word: string) => {
     if (chip.dataset.sent === 'true' || !store.get().bank.includes(word)) return;
     chip.dataset.sent = 'true';
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -97,19 +97,14 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       list.dataset.bank = signature;
       list.replaceChildren();
       for (const word of snapshot.bank) {
-        const chip = document.createElement('button');
-        chip.type = 'button';
+        const chip = document.createElement('span');
         chip.className = 'word-chip';
         chip.dataset.word = word;
-        chip.title = `${word.length} letters`;
-        chip.addEventListener('click', () => {
-          launch(chip, word);
-        });
         list.append(chip);
       }
     }
     for (const node of list.querySelectorAll('.word-chip')) {
-      if (!(node instanceof HTMLButtonElement)) continue;
+      if (!(node instanceof HTMLElement)) continue;
       paintWord(node, node.dataset.word ?? '', snapshot.buffer);
     }
     if (!rebuilt || previous.size === 0 || !motionOk()) return;
@@ -140,7 +135,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       event.preventDefault();
       const word = store.get().buffer;
       const chip = [...list.querySelectorAll('.word-chip')].find((node) => node.dataset.word === word);
-      if (chip instanceof HTMLButtonElement && store.get().bank.includes(word)) {
+      if (chip instanceof HTMLElement && store.get().bank.includes(word)) {
         launch(chip, word);
         return;
       }
@@ -163,8 +158,10 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   render();
 }
 
-function paintWord(chip: HTMLButtonElement, word: string, buffer: string): void {
+function paintWord(chip: HTMLElement, word: string, buffer: string): void {
   const matching = buffer.length > 0 && word.startsWith(buffer);
+  const progress = matching ? (buffer.length / word.length) * 100 : 0;
+  chip.style.setProperty('--typed', `${progress}%`);
   chip.classList.toggle('is-match', matching);
   const label = matching ? `${buffer}|${word.slice(buffer.length)}` : word;
   if (chip.dataset.label === label) return;
@@ -180,11 +177,14 @@ function paintWord(chip: HTMLButtonElement, word: string, buffer: string): void 
   chip.append(prefix, document.createTextNode(word.slice(buffer.length)));
 }
 
-function createShot(chip: HTMLButtonElement): HTMLButtonElement {
+function createShot(chip: HTMLElement): HTMLElement {
   const rect = chip.getBoundingClientRect();
   const shot = chip.cloneNode(true);
-  if (!(shot instanceof HTMLButtonElement)) return chip;
+  if (!(shot instanceof HTMLElement)) return chip;
   shot.classList.add('word-shot');
+  shot.style.backgroundImage = 'none';
+  shot.style.backgroundColor = 'transparent';
+  shot.style.border = '1px solid #3ddc84';
   shot.style.left = `${rect.left}px`;
   shot.style.top = `${rect.top}px`;
   shot.style.width = `${rect.width}px`;
@@ -220,7 +220,7 @@ function slideBank(list: HTMLElement, previous: ReadonlyMap<string, number>): vo
   }
 }
 
-async function animateShot(shot: HTMLButtonElement): Promise<void> {
+async function animateShot(shot: HTMLElement): Promise<void> {
   const rect = shot.getBoundingClientRect();
   for (const child of shot.querySelectorAll('.typed')) {
     if (!(child instanceof HTMLElement)) continue;
@@ -243,6 +243,7 @@ async function animateShot(shot: HTMLButtonElement): Promise<void> {
           height: `${rect.height}px`,
           borderRadius: '999px',
           backgroundColor: 'transparent',
+          borderColor: '#3ddc84',
           color: '#ffffff',
         },
         {
@@ -251,7 +252,8 @@ async function animateShot(shot: HTMLButtonElement): Promise<void> {
           width: `${diameter}px`,
           height: `${diameter}px`,
           borderRadius: '50%',
-          backgroundColor: '#ffffff',
+          backgroundColor: '#3ddc84',
+          borderColor: '#3ddc84',
           color: 'transparent',
         },
       ],
