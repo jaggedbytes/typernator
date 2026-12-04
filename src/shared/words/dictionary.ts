@@ -1,13 +1,16 @@
+import { EPIC_WORDS, RARE_EXTRAS, UNCOMMON_EXTRAS } from './obscure';
+
 /**
- * Common English words for the ammo bank.
+ * English words for the ammo bank.
  *
- * Derived from @nkzw/safe-word-list by Christoph Nakazawa, used under the MIT License.
- * Copyright (c) 2022 Christoph Nakazawa.
+ * The everyday list is derived from @nkzw/safe-word-list by Christoph Nakazawa,
+ * used under the MIT License. Copyright (c) 2022 Christoph Nakazawa.
  *
- * Every entry is lowercase a-z. Whole words on the LDNOOBW English list were checked
- * and excluded. This list tops out at 14 letters; the game offers lengths 3 through 12.
+ * Obscure, uncommon, and rare extras live in obscure.ts. Every entry is lowercase
+ * a-z. Whole words on the LDNOOBW English list were checked and excluded. The game
+ * offers lengths 3 through 12.
  */
-export const DICTIONARY: readonly string[] = `
+const EVERYDAY_WORDS: readonly string[] = `
 act
 add
 age
@@ -2732,3 +2735,7 @@ responsibility
 transformation
 transportation
 `.trim().split('\n');
+
+export const DICTIONARY: readonly string[] = [
+  ...new Set([...EVERYDAY_WORDS, ...UNCOMMON_EXTRAS, ...RARE_EXTRAS, ...EPIC_WORDS]),
+].sort((left, right) => left.localeCompare(right));

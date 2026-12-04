@@ -48,6 +48,8 @@ export class Game extends Phaser.Scene {
   private seen = new Map<number, SeenBlock>();
   private shakes = new Map<number, Shake>();
   private impacts = new Map<number, { dx: number; dy: number }>();
+  private breaks = new Map<number, number>();
+  private prior = playStore.get();
   private unsubscribeHit?: () => void;
 
   constructor() {
@@ -58,8 +60,11 @@ export class Game extends Phaser.Scene {
     this.graphics = this.add.graphics();
     this.cameras.main.setBackgroundColor(0x171a22);
     const draw = () => {
+      const next = playStore.get();
+      this.noteBreaks(this.prior, next);
+      this.prior = next;
       const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 16;
-      this.drawBlocks(playStore.get(), this.scale.width, this.scale.height, top);
+      this.drawBlocks(next, this.scale.width, this.scale.height, top);
     };
     this.unsubscribe = playStore.subscribe(draw);
     this.unsubscribeHit = onMissileHit((hit) => {
@@ -117,6 +122,9 @@ export class Game extends Phaser.Scene {
         const dir = this.impacts.get(id);
         if (dir) this.burstAlong(center.x, center.y, dir);
         else this.burst(center.x, center.y);
+        const points = this.breaks.get(id);
+        if (points !== undefined && points > 0) this.showScore(center.x, center.y, points);
+        this.breaks.delete(id);
         this.impacts.delete(id);
         continue;
       }
@@ -127,6 +135,50 @@ export class Game extends Phaser.Scene {
         block.id,
         { hp: block.hp, lane: block.lane, columns: block.columns, progress: block.progress },
       ])
+    );
+  }
+
+  private noteBreaks(prior: PlaySnapshot, next: PlaySnapshot) {
+    if (prior.status === 'over' || next.wave < prior.wave || next.bankHp !== prior.bankHp) return;
+    const gained = Math.max(0, next.score - prior.score);
+    let attributed = false;
+    for (const block of prior.blocks) {
+      if (next.blocks.some((entry) => entry.id === block.id)) continue;
+      const points = block.scored + (gained > 0 && !attributed ? gained : 0);
+      if (gained > 0) attributed = true;
+      if (points > 0) this.breaks.set(block.id, points);
+    }
+  }
+
+  private showScore(x: number, y: number, points: number) {
+    const canvas = document.querySelector('#game-container canvas');
+    const parent = document.getElementById('game-container');
+    if (!(canvas instanceof HTMLCanvasElement) || !parent || this.scale.width === 0 || this.scale.height === 0) return;
+    const bounds = canvas.getBoundingClientRect();
+    const host = parent.getBoundingClientRect();
+    if (bounds.width === 0 || bounds.height === 0) return;
+    const pop = document.createElement('span');
+    pop.className = 'score-pop';
+    pop.textContent = `+${points}`;
+    pop.style.left = `${bounds.left - host.left + (x / this.scale.width) * bounds.width}px`;
+    pop.style.top = `${bounds.top - host.top + (y / this.scale.height) * bounds.height}px`;
+    parent.append(pop);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rise = reduce ? 'translate(-50%, -50%)' : 'translate(-50%, calc(-50% - 52px))';
+    const animation = pop.animate(
+      [
+        { transform: 'translate(-50%, -50%)', opacity: 1 },
+        { transform: rise, opacity: 0 },
+      ],
+      { duration: reduce ? 280 : 760, easing: 'ease-out', fill: 'forwards' }
+    );
+    void animation.finished.then(
+      () => {
+        pop.remove();
+      },
+      () => {
+        pop.remove();
+      }
     );
   }
 

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DICTIONARY } from '../words/dictionary';
-import { lengthForKey, LETTER_LENGTHS, MAX_WORD_LENGTH, pickWordBank } from '../words/pick-bank';
+import { EPIC_WORDS, RARE_EXTRAS, UNCOMMON_EXTRAS } from '../words/obscure';
+import { rarityMultiplier, wordPoints } from '../words/rarity';
+import { lengthForKey, LETTER_LENGTHS, MAX_WORD_LENGTH, mixSeed, pickWordBank } from '../words/pick-bank';
 import {
   approach,
   backspace,
@@ -10,6 +12,7 @@ import {
   blockCount,
   blocksForLevel,
   changeLetterLength,
+  createPlayStore,
   createSnapshot,
   cycleAim,
   fireWord,
@@ -25,7 +28,21 @@ import {
 } from './session';
 
 function brick(hp: number, maxHp = hp): Block {
-  return { id: hp, hp, maxHp, speed: 0, progress: 0, lane: 0, columns: 1, fuse: 0, hold: 0, inbound: 0, doomed: false };
+  return {
+    id: hp,
+    hp,
+    maxHp,
+    speed: 0,
+    progress: 0,
+    lane: 0,
+    columns: 1,
+    fuse: 0,
+    hold: 0,
+    inbound: 0,
+    volleys: [],
+    scored: 0,
+    doomed: false,
+  };
 }
 
 const blocked = ['ass', 'bitch', 'cunt', 'dick', 'fuck', 'porn', 'sex', 'shit', 'slut'];
@@ -38,6 +55,83 @@ test('dictionary words are lowercase and at least 3 letters', () => {
   for (const word of blocked) {
     assert.equal(DICTIONARY.includes(word), false);
   }
+});
+
+test('longer words score on a curve and rare words score more', () => {
+  assert.equal(rarityMultiplier('cat'), 1);
+  assert.equal(rarityMultiplier('intelligence'), 1);
+  assert.equal(wordPoints('cat'), 5);
+  assert.equal(wordPoints('intelligence'), 42);
+  assert.equal(rarityMultiplier('cholesterol'), 1.5);
+  assert.equal(wordPoints('cholesterol'), 55);
+  assert.equal(rarityMultiplier('guideline'), 2);
+  assert.equal(rarityMultiplier('restriction'), 2);
+  assert.equal(wordPoints('restriction'), 73);
+  assert.equal(rarityMultiplier('quixotic'), 3);
+  assert.equal(wordPoints('quixotic'), 68);
+  assert.equal(DICTIONARY.includes('quixotic'), true);
+  assert.ok(EPIC_WORDS.length > 500);
+  assert.equal(new Set(DICTIONARY).size, DICTIONARY.length);
+  for (const word of EPIC_WORDS) assert.equal(rarityMultiplier(word), 3);
+  for (const word of UNCOMMON_EXTRAS) assert.equal(rarityMultiplier(word), 1.5);
+  for (const word of RARE_EXTRAS) assert.equal(rarityMultiplier(word), 2);
+});
+
+test('banks favor common words over uncommon, rare, and epic', () => {
+  const tally = (length: number) => {
+    const counts = { common: 0, uncommon: 0, rare: 0, epic: 0 };
+    for (let seed = 1; seed <= 400; seed += 1) {
+      for (const word of pickWordBank(DICTIONARY, seed, 5, length)) {
+        const tier = rarityMultiplier(word);
+        if (tier === 1) counts.common += 1;
+        else if (tier === 1.5) counts.uncommon += 1;
+        else if (tier === 2) counts.rare += 1;
+        else counts.epic += 1;
+      }
+    }
+    return counts;
+  };
+
+  for (const length of [5, 6, 7, 8, 9, 10, 11, 12]) {
+    const counts = tally(length);
+    assert.ok(counts.common > counts.uncommon, `${length} common ${counts.common} uncommon ${counts.uncommon}`);
+    assert.ok(counts.uncommon > counts.rare, `${length} uncommon ${counts.uncommon} rare ${counts.rare}`);
+    assert.ok(counts.rare > counts.epic, `${length} rare ${counts.rare} epic ${counts.epic}`);
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const seen = { common: 0, uncommon: 0, rare: 0, epic: 0 };
+      for (const word of pickWordBank(DICTIONARY, seed, 5, length)) {
+        const tier = rarityMultiplier(word);
+        if (tier === 1) seen.common += 1;
+        else if (tier === 1.5) seen.uncommon += 1;
+        else if (tier === 2) seen.rare += 1;
+        else seen.epic += 1;
+      }
+      assert.ok(seen.common >= seen.uncommon);
+      assert.ok(seen.uncommon >= seen.rare);
+      assert.ok(seen.rare >= seen.epic);
+    }
+  }
+});
+
+test('a new play rolls a new word bank', () => {
+  const firstSeed = 4;
+  const secondSeed = 11;
+  const firstBank = pickWordBank(DICTIONARY, mixSeed(firstSeed, 3), 5, 3);
+  const secondBank = pickWordBank(DICTIONARY, mixSeed(secondSeed, 3), 5, 3);
+  assert.notDeepEqual(firstBank, secondBank);
+
+  const seeds = [firstSeed, secondSeed];
+  let cursor = 0;
+  const store = createPlayStore(firstSeed, () => {
+    cursor += 1;
+    return seeds[cursor] ?? cursor;
+  });
+  assert.deepEqual(store.get().bank, firstBank);
+  store.restart();
+  assert.deepEqual(store.get().bank, secondBank);
+  assert.equal(store.get().wave, 1);
+  assert.equal(store.get().score, 0);
+  assert.equal(store.get().status, 'play');
 });
 
 test('a bank is one letter length and defaults to 3', () => {
@@ -127,7 +221,7 @@ test('typing a bank word damages the nearest block by its length', () => {
 
   const submitted = submitWord(typed, 1);
   assert.equal(submitted.lastShot, 'cat');
-  assert.equal(submitted.score, 3);
+  assert.equal(submitted.score, wordPoints('cat'));
   assert.equal(submitted.blocks.at(-1)?.hp, 1);
   assert.deepEqual(submitted.bank, ['planet']);
 });
@@ -149,7 +243,7 @@ test('a word destroys only the aimed block', () => {
   };
 
   const fired = fireWord(snapshot, 'planet', 1);
-  assert.equal(fired.score, 6);
+  assert.equal(fired.score, wordPoints('planet'));
   assert.equal(fired.blocks.length, 1);
   assert.equal(fired.blocks[0]?.hp, 10);
   assert.equal(fired.wave, 1);
@@ -212,7 +306,7 @@ test('a sent word frees the next word before its shot lands', () => {
   assert.equal(next.score, 0);
 
   const landed = landShot(next, 'cat', 1);
-  assert.equal(landed.score, 3);
+  assert.equal(landed.score, wordPoints('cat'));
   assert.equal(landed.blocks[0]?.hp, 1);
   assert.equal(landed.buffer, 'cow');
 });
@@ -234,13 +328,13 @@ test('letters damage the block one at a time and leave the typed word alone', ()
   };
 
   const first = landLetter(snapshot, 1);
-  assert.equal(first.score, 1);
+  assert.equal(first.score, 0);
   assert.equal(first.blocks[0]?.hp, 3);
   assert.equal(first.buffer, 'co');
   assert.deepEqual(first.bank, ['cow']);
 
   const second = landLetter(first, 1);
-  assert.equal(second.score, 2);
+  assert.equal(second.score, 0);
   assert.equal(second.blocks[0]?.hp, 2);
 });
 
@@ -311,14 +405,15 @@ test('an overkill word stays on its block until the last missile, then the next 
     current = landLetter(current, 1, 4);
     assert.equal(current.blocks.some((block) => block.id === 4), true);
   }
-  assert.equal(current.score, 1);
+  assert.equal(current.score, wordPoints('environment'));
+  assert.equal(current.blocks.find((block) => block.id === 4)?.scored, wordPoints('environment'));
   assert.equal(current.blocks.find((block) => block.id === 4)?.hp, 0);
   assert.equal(current.blocks.find((block) => block.id === 8)?.hp, 8);
 
   const done = landLetter(current, 1, 4);
   assert.equal(done.blocks.some((block) => block.id === 4), false);
   assert.equal(done.blocks[0]?.id, 8);
-  assert.equal(done.score, 1);
+  assert.equal(done.score, wordPoints('environment'));
   assert.equal(landLetter(done, 1, 4), done);
 
   const next = sendWord(sent, 'cat', 1);

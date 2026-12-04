@@ -1,5 +1,6 @@
 import { HIT_HOLD_SECONDS, pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
 import { lengthForKey, LETTER_LENGTHS } from '../../shared/words/pick-bank';
+import { rarityMultiplier } from '../../shared/words/rarity';
 import impactSound from '../assets/impact.wav';
 import hardPress from '../assets/keypress-hard.wav';
 import softPress from '../assets/keypress-soft.wav';
@@ -250,14 +251,29 @@ function paintWord(chip: HTMLElement, word: string, buffer: string): void {
   if (chip.dataset.label === label) return;
   chip.dataset.label = label;
   chip.replaceChildren();
+  const text = document.createElement('span');
+  text.className = 'word-text';
   if (!matching) {
-    chip.textContent = word;
-    return;
+    text.textContent = word;
+  } else {
+    const prefix = document.createElement('span');
+    prefix.className = 'typed';
+    prefix.textContent = word.slice(0, buffer.length);
+    text.append(prefix, document.createTextNode(word.slice(buffer.length)));
   }
-  const prefix = document.createElement('span');
-  prefix.className = 'typed';
-  prefix.textContent = word.slice(0, buffer.length);
-  chip.append(prefix, document.createTextNode(word.slice(buffer.length)));
+  chip.append(text);
+  const badge = rarityBadge(word);
+  if (badge) chip.append(badge);
+}
+
+function rarityBadge(word: string): HTMLElement | null {
+  const multiplier = rarityMultiplier(word);
+  if (multiplier === 1) return null;
+  const badge = document.createElement('span');
+  const tier = multiplier === 1.5 ? 'is-uncommon' : multiplier === 2 ? 'is-rare' : 'is-epic';
+  badge.className = `rarity-badge ${tier}`;
+  badge.textContent = `×${multiplier}`;
+  return badge;
 }
 
 function createShot(chip: HTMLElement): HTMLElement {

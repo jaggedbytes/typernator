@@ -1,4 +1,4 @@
 import { createPlayStore } from '../shared/play/session';
-import { seedFromDay } from '../shared/words/pick-bank';
+import { randomSeed } from '../shared/words/pick-bank';
 
-export const playStore = createPlayStore(seedFromDay(new Date()));
+export const playStore = createPlayStore(randomSeed());

@@ -22,6 +22,20 @@ body {
   width: 100%;
 }
 
+.score-pop {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  pointer-events: none;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff6d8;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -50%);
+}
+
 #hud {
   position: absolute;
   top: 0;
@@ -171,6 +185,9 @@ body {
 .word-chip {
   --typed: 0%;
   box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 2px solid transparent;
   border-radius: 999px;
   padding: 8px 14px;
@@ -188,6 +205,30 @@ body {
 
 .word-chip .typed {
   color: #3ddc84;
+}
+
+.rarity-badge {
+  padding: 2px 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.rarity-badge.is-uncommon {
+  background: #8eb7ff;
+  color: #10131a;
+}
+
+.rarity-badge.is-rare {
+  background: #ff9a3c;
+  color: #10131a;
+}
+
+.rarity-badge.is-epic {
+  background: #c9a0ff;
+  color: #10131a;
 }
 
 .word-shot {
