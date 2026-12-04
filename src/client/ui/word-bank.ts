@@ -1,4 +1,4 @@
-import type { PlayStore } from '../../shared/play/session';
+import { pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
 import { lengthForKey, LETTER_LENGTHS } from '../../shared/words/pick-bank';
 import { activeBlockTarget } from './aim';
 
@@ -14,8 +14,39 @@ const FLIGHT_MS = 860;
 const SLIDE_MS = 300;
 const FLY_MS = 420;
 
+export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void {
+  const health = root.querySelector('.bank-health');
+  const fill = root.querySelector('.bank-health-fill');
+  const threat = root.querySelector('.bank-health-threat');
+  if (!(health instanceof HTMLElement) || !(fill instanceof HTMLElement) || !(threat instanceof HTMLElement)) return;
+  const max = snapshot.bankMaxHp === 0 ? 1 : snapshot.bankMaxHp;
+  const pending = pendingBankDamage(snapshot);
+  const ratio = Math.max(0, snapshot.bankHp) / max;
+  const loss = Math.min(snapshot.bankHp, pending) / max;
+  const opacity = pending === 0 ? 0 : Math.min(1, pending / max);
+  health.setAttribute('aria-valuemax', String(snapshot.bankMaxHp));
+  health.setAttribute('aria-valuenow', String(snapshot.bankHp));
+  health.style.setProperty('--threat', opacity.toFixed(3));
+  fill.style.width = `${Math.round(ratio * 100)}%`;
+  fill.style.background = ratio > 0.5 ? '#3ddc84' : ratio > 0.25 ? '#ffc857' : '#ff4d4d';
+  threat.style.left = `${Math.max(0, ratio - loss) * 100}%`;
+  threat.style.width = `${loss * 100}%`;
+  threat.style.opacity = opacity.toFixed(3);
+}
+
 export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   root.replaceChildren();
+
+  const health = document.createElement('div');
+  health.className = 'bank-health';
+  health.setAttribute('role', 'meter');
+  health.setAttribute('aria-label', 'Word bank health');
+  health.setAttribute('aria-valuemin', '0');
+  const healthFill = document.createElement('span');
+  healthFill.className = 'bank-health-fill';
+  const healthThreat = document.createElement('span');
+  healthThreat.className = 'bank-health-threat';
+  health.append(healthFill, healthThreat);
 
   const list = document.createElement('div');
   list.className = 'word-bank-list';
@@ -51,7 +82,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   });
 
   lengthControl.append(shorter, lengthLabel, longer);
-  root.append(list, input, lengthControl);
+  root.append(health, list, input, lengthControl);
 
   const launch = (chip: HTMLElement, word: string) => {
     if (chip.dataset.sent === 'true' || !store.get().bank.includes(word)) return;
@@ -61,14 +92,17 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       return;
     }
     const shot = createShot(chip);
+    const flight = flightToken;
     store.send(word);
     void animateShot(shot, () => {
+      if (flight !== flightToken) return;
       store.landLetter();
     }).catch(() => undefined);
   };
 
   const render = () => {
     const snapshot = store.get();
+    paintBankHealth(root, snapshot);
     const shortest = LETTER_LENGTHS[0] ?? snapshot.letterLength;
     const longest = LETTER_LENGTHS.at(-1) ?? snapshot.letterLength;
     lengthLabel.textContent = `${snapshot.letterLength} letters`;
@@ -91,7 +125,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     input.setAttribute('aria-label', snapshot.buffer ? `Typed ${snapshot.buffer}` : 'Type a word');
 
     const previous = new Map(
-      [...list.querySelectorAll('.word-chip')].map((node) => [
+      [...list.querySelectorAll<HTMLElement>('.word-chip')].map((node) => [
         node.dataset.word ?? '',
         node.getBoundingClientRect().left,
       ])
@@ -119,7 +153,13 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (store.get().status === 'over') return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      store.cycleAim();
+      return;
+    }
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       store.changeLength(-1);
@@ -139,7 +179,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
       const word = store.get().buffer;
-      const chip = [...list.querySelectorAll('.word-chip')].find((node) => node.dataset.word === word);
+      const chip = [...list.querySelectorAll<HTMLElement>('.word-chip')].find((node) => node.dataset.word === word);
       if (chip instanceof HTMLElement && store.get().bank.includes(word)) {
         launch(chip, word);
         return;
@@ -159,7 +199,13 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   };
 
   window.addEventListener('keydown', onKeyDown);
-  store.subscribe(render);
+  let status = store.get().status;
+  store.subscribe(() => {
+    const next = store.get().status;
+    if (next !== status) cancelShots();
+    status = next;
+    render();
+  });
   render();
 }
 
@@ -217,6 +263,7 @@ function flyIn(list: HTMLElement): void {
 
 function slideBank(list: HTMLElement, previous: ReadonlyMap<string, number>): void {
   for (const node of list.querySelectorAll('.word-chip')) {
+    if (!(node instanceof HTMLElement)) continue;
     const from = previous.get(node.dataset.word ?? '');
     if (from === undefined) continue;
     const dx = from - node.getBoundingClientRect().left;
@@ -353,6 +400,13 @@ type PendingLetter = {
 
 const pending: PendingLetter[] = [];
 let draining = false;
+let flightToken = 0;
+
+function cancelShots(): void {
+  flightToken += 1;
+  pending.length = 0;
+  for (const node of document.querySelectorAll('.word-letter, .word-shot')) node.remove();
+}
 
 function queueLetters(letters: readonly HTMLElement[], ranks: readonly number[], strike: () => void): void {
   letters.forEach((letter, index) => {

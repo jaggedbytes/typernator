@@ -3,9 +3,15 @@ import { test } from 'node:test';
 import { DICTIONARY } from '../words/dictionary';
 import { lengthForKey, LETTER_LENGTHS, MAX_WORD_LENGTH, pickWordBank } from '../words/pick-bank';
 import {
+  approach,
   backspace,
+  FUSE_SECONDS,
+  pendingBankDamage,
+  blockCount,
+  blocksForLevel,
   changeLetterLength,
   createSnapshot,
+  cycleAim,
   fireWord,
   landLetter,
   landShot,
@@ -13,8 +19,13 @@ import {
   sendWord,
   submitWord,
   typeLetter,
+  type Block,
   type PlaySnapshot,
 } from './session';
+
+function brick(hp: number, maxHp = hp): Block {
+  return { id: hp, hp, maxHp, speed: 0, progress: 0, lane: 0, columns: 1, fuse: 0 };
+}
 
 const blocked = ['ass', 'bitch', 'cunt', 'dick', 'fuck', 'porn', 'sex', 'shit', 'slut'];
 
@@ -91,15 +102,16 @@ test('typing a bank word damages the nearest block by its length', () => {
   const snapshot: PlaySnapshot = {
     bank: ['cat', 'planet'],
     buffer: '',
-    blocks: [
-      { hp: 10, maxHp: 10 },
-      { hp: 4, maxHp: 4 },
-    ],
+    blocks: [brick(10), brick(4, 4)],
     wave: 1,
     score: 0,
     lastShot: '',
     letterLength: 3,
     keystroke: 'idle',
+    aim: 1,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
   };
 
   const typed = typeLetter(typeLetter(typeLetter(snapshot, 'c', 1), 'a', 1), 't', 1);
@@ -119,37 +131,43 @@ test('typing a bank word damages the nearest block by its length', () => {
   assert.deepEqual(submitted.bank, ['planet']);
 });
 
-test('a longer word carries leftover damage into the next block', () => {
+test('a word destroys only the aimed block', () => {
   const snapshot: PlaySnapshot = {
     bank: ['planet', 'cat'],
     buffer: '',
-    blocks: [
-      { hp: 10, maxHp: 10 },
-      { hp: 4, maxHp: 4 },
-    ],
+    blocks: [brick(10), brick(4, 4)],
     wave: 1,
     score: 0,
     lastShot: '',
     letterLength: 6,
     keystroke: 'idle',
+    aim: 1,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
   };
 
   const fired = fireWord(snapshot, 'planet', 1);
   assert.equal(fired.score, 6);
   assert.equal(fired.blocks.length, 1);
-  assert.equal(fired.blocks[0]?.hp, 8);
+  assert.equal(fired.blocks[0]?.hp, 10);
+  assert.equal(fired.wave, 1);
 });
 
 test('a matching keystroke stays green and a miss leaves the buffer unchanged', () => {
   const snapshot: PlaySnapshot = {
     bank: ['cat', 'cow'],
     buffer: '',
-    blocks: [{ hp: 4, maxHp: 4 }],
+    blocks: [brick(4)],
     wave: 1,
     score: 0,
     lastShot: '',
     letterLength: 3,
     keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
   };
 
   const matched = typeLetter(snapshot, 'c', 1);
@@ -170,12 +188,16 @@ test('a sent word frees the next word before its shot lands', () => {
   const snapshot: PlaySnapshot = {
     bank: ['cat', 'cow'],
     buffer: 'cat',
-    blocks: [{ hp: 4, maxHp: 4 }],
+    blocks: [brick(4)],
     wave: 1,
     score: 0,
     lastShot: '',
     letterLength: 3,
     keystroke: 'match',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
   };
 
   const sent = sendWord(snapshot, 'cat', 1);
@@ -198,12 +220,16 @@ test('letters damage the block one at a time and leave the typed word alone', ()
   const snapshot: PlaySnapshot = {
     bank: ['cow'],
     buffer: 'co',
-    blocks: [{ hp: 4, maxHp: 4 }],
+    blocks: [brick(4)],
     wave: 1,
     score: 0,
     lastShot: '',
     letterLength: 3,
     keystroke: 'match',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
   };
 
   const first = landLetter(snapshot, 1);
@@ -215,4 +241,70 @@ test('letters damage the block one at a time and leave the typed word alone', ()
   const second = landLetter(first, 1);
   assert.equal(second.score, 2);
   assert.equal(second.blocks[0]?.hp, 2);
+});
+
+test('later levels add tougher blocks and smaller ones', () => {
+  const first = createSnapshot(3);
+  assert.equal(blockCount(1), 1);
+  assert.equal(first.blocks.length, 1);
+  assert.equal(first.blocks[0]?.hp, 4);
+  assert.equal(first.aim, 0);
+
+  assert.equal(blockCount(3), 2);
+  const third = blocksForLevel(3);
+  assert.equal(third.length, 2);
+  assert.ok((third[0]?.hp ?? 0) > (first.blocks[0]?.hp ?? 0));
+  assert.ok((third[1]?.hp ?? 0) < (third[0]?.hp ?? 0));
+  assert.equal(blockCount(9), 4);
+});
+
+test('tab cycles the aimed block and a block that reaches the bank hurts it', () => {
+  const snapshot: PlaySnapshot = {
+    bank: ['cat'],
+    buffer: '',
+    blocks: [
+      { ...brick(6), speed: 0.5, progress: 0, lane: 0 },
+      { ...brick(3), id: 2, speed: 0.5, progress: 0.2, lane: 1 },
+    ],
+    wave: 3,
+    score: 0,
+    lastShot: '',
+    letterLength: 3,
+    keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+  };
+
+  const aimed = cycleAim(snapshot);
+  assert.equal(aimed.aim, 1);
+  assert.equal(cycleAim(aimed).aim, 0);
+
+  const struck = landLetter(aimed, 1);
+  assert.equal(struck.blocks[1]?.hp, 2);
+  assert.equal(struck.blocks[0]?.hp, 6);
+
+  const arrived = approach(snapshot, 2);
+  assert.equal(arrived.breaches.length, 0);
+  assert.equal(arrived.snapshot.bankHp, 10);
+  assert.equal(arrived.snapshot.blocks[0]?.progress, 1);
+  assert.ok((arrived.snapshot.blocks[0]?.fuse ?? 0) > 0);
+  assert.equal(pendingBankDamage(arrived.snapshot), 9);
+
+  const saved = landLetter({ ...arrived.snapshot, aim: 1, blocks: arrived.snapshot.blocks.map((block) => ({ ...block, hp: 1 })) }, 1);
+  assert.equal(saved.bankHp, 10);
+  assert.equal(saved.blocks.length, 1);
+
+  const hit = approach(arrived.snapshot, FUSE_SECONDS);
+  assert.equal(hit.breaches.length, 2);
+  assert.equal(hit.snapshot.blocks[0]?.id, 30);
+  assert.equal(hit.snapshot.bankHp, 1);
+  assert.equal(hit.snapshot.status, 'play');
+
+  const armed = approach({ ...snapshot, bankHp: 4 }, 2);
+  const ended = approach(armed.snapshot, FUSE_SECONDS);
+  assert.equal(ended.snapshot.status, 'over');
+  assert.equal(ended.snapshot.bankHp, 0);
+  assert.equal(typeLetter(ended.snapshot, 'c', 1), ended.snapshot);
 });

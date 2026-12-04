@@ -4,6 +4,7 @@ import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
 import { Preloader } from './scenes/Preloader';
 import { playStore } from './session';
+import { mountGameOver } from './ui/game-over';
 import { mountHud } from './ui/hud';
 import { mountWordBank } from './ui/word-bank';
 
@@ -25,6 +26,8 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
+  const app = document.getElementById('app');
+  if (app) mountGameOver(app, playStore);
   const hud = document.getElementById('hud');
   if (hud) mountHud(hud, playStore);
   const bank = document.getElementById('word-bank');

@@ -7,6 +7,7 @@ body {
 }
 
 #app {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -41,12 +42,40 @@ body {
 }
 
 #word-bank {
+  position: relative;
   flex: 0 0 auto;
   max-height: 42vh;
   overflow: auto;
   padding: 16px 16px 14px;
   background: #10131a;
   border-top: 1px solid #2a3142;
+}
+
+.bank-health {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: #2a3142;
+  box-shadow: 0 0 16px rgba(255, 77, 77, var(--threat, 0));
+}
+
+.bank-health-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #3ddc84;
+}
+
+.bank-health-threat {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  background: #ff4d4d;
+  opacity: 0;
+  box-shadow: 0 0 14px 3px #ff4d4d;
+  pointer-events: none;
 }
 
 .word-bank-list {
@@ -194,4 +223,53 @@ body {
   font-size: 16px;
   line-height: 1;
   pointer-events: none;
+}
+
+.game-over {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(16, 19, 26, 0.9);
+  color: #f4efe4;
+}
+
+.game-over[hidden] {
+  display: none;
+}
+
+.game-over h1 {
+  margin: 0;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.game-over p {
+  margin: 0;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c8c1b4;
+}
+
+.game-over-restart {
+  margin-top: 10px;
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 22px;
+  background: #f4efe4;
+  color: #171a22;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
 }
