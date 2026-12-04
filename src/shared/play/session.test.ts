@@ -327,7 +327,7 @@ test('an overkill word stays on its block until the last missile, then the next 
   assert.equal(next.aim, 1);
 });
 
-test('overkilling the last block lines up the next one before it explodes', () => {
+test('the next level waits until every block from this one is gone', () => {
   const snapshot: PlaySnapshot = {
     bank: ['environment'],
     buffer: '',
@@ -344,23 +344,30 @@ test('overkilling the last block lines up the next one before it explodes', () =
   };
 
   const sent = sendWord(snapshot, 'environment', 1);
-  assert.equal(sent.wave, 2);
-  assert.equal(sent.blocks.length, 2);
+  assert.equal(sent.wave, 1);
+  assert.equal(sent.blocks.length, 1);
+  assert.equal(sent.blocks[0]?.id, 10);
   assert.equal(sent.blocks[0]?.doomed, true);
-  assert.equal(sent.blocks[1]?.id, 20);
-  assert.equal(sent.aim, 1);
+
+  const waiting = { ...sent, bank: ['cat'], buffer: '' };
+  assert.equal(sendWord(waiting, 'cat', 1), waiting);
 
   const parked = approach(sent, 1);
   assert.equal(parked.breaches.length, 0);
   assert.equal(parked.snapshot.bankHp, 10);
-  assert.equal(parked.snapshot.blocks[0]?.id, 10);
+  assert.equal(parked.snapshot.wave, 1);
 
   let current = sent;
-  for (let count = 0; count < 10; count += 1) current = landLetter(current, 1, 10);
+  for (let count = 0; count < 10; count += 1) {
+    current = landLetter(current, 1, 10);
+    assert.equal(current.wave, 1);
+    assert.equal(current.blocks[0]?.id, 10);
+  }
   const done = landLetter(current, 1, 10);
   assert.equal(done.wave, 2);
   assert.equal(done.blocks.length, 1);
   assert.equal(done.blocks[0]?.id, 20);
+  assert.equal(done.blocks[0]?.doomed, false);
 });
 
 test('a hit holds the block still, then it falls once the hits stop', () => {
@@ -393,6 +400,39 @@ test('a hit holds the block still, then it falls once the hits stop', () => {
   assert.equal(released.snapshot.blocks[0]?.hold, 0);
 });
 
+test('missile hits pause the explosion timer of a block sitting on the bank', () => {
+  const sitting: PlaySnapshot = {
+    bank: ['cow'],
+    buffer: '',
+    blocks: [{ ...brick(4), id: 4, speed: 0.5, progress: 1, fuse: 1 }],
+    wave: 1,
+    score: 0,
+    lastShot: 'cow',
+    letterLength: 3,
+    keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+  };
+
+  const hit = landLetter(sitting, 1, 4);
+  assert.equal(hit.blocks[0]?.fuse, 1);
+  assert.equal(hit.blocks[0]?.hold, HIT_HOLD_SECONDS);
+  assert.equal(pendingBankDamage(hit), 3);
+
+  const paused = approach(hit, 0.2);
+  assert.equal(paused.breaches.length, 0);
+  assert.equal(paused.snapshot.bankHp, 10);
+  assert.equal(paused.snapshot.blocks[0]?.fuse, 1);
+  assert.ok((paused.snapshot.blocks[0]?.hold ?? 0) > 0);
+
+  const resumed = approach(paused.snapshot, HIT_HOLD_SECONDS);
+  assert.equal(resumed.breaches.length, 0);
+  assert.ok((resumed.snapshot.blocks[0]?.fuse ?? 1) < 1);
+  assert.equal(resumed.snapshot.blocks[0]?.hold, 0);
+});
+
 test('later levels add tougher blocks and smaller ones', () => {
   const first = createSnapshot(3);
   assert.equal(blockCount(1), 1);
@@ -406,6 +446,10 @@ test('later levels add tougher blocks and smaller ones', () => {
   assert.ok((third[0]?.hp ?? 0) > (first.blocks[0]?.hp ?? 0));
   assert.ok((third[1]?.hp ?? 0) < (third[0]?.hp ?? 0));
   assert.equal(blockCount(9), 4);
+
+  const leading = (level: number) =>
+    blocksForLevel(level).reduce((lead, block) => (block.progress > lead.progress ? block : lead)).lane;
+  assert.notEqual(leading(3), leading(4));
 });
 
 test('tab cycles the aimed block and a block that reaches the bank hurts it', () => {
@@ -430,6 +474,19 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
   const aimed = cycleAim(snapshot);
   assert.equal(aimed.aim, 1);
   assert.equal(cycleAim(aimed).aim, 0);
+  assert.equal(cycleAim(snapshot, -1).aim, 1);
+
+  const middle: PlaySnapshot = {
+    ...snapshot,
+    blocks: [
+      { ...brick(6), id: 1, lane: 0 },
+      { ...brick(3), id: 2, lane: 1 },
+      { ...brick(3), id: 3, lane: 2 },
+    ],
+    aim: 1,
+  };
+  assert.equal(cycleAim(middle, 1).aim, 2);
+  assert.equal(cycleAim(middle, -1).aim, 0);
 
   const struck = landLetter(aimed, 1);
   assert.equal(struck.blocks[1]?.hp, 2);

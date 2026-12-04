@@ -43,6 +43,7 @@ export class Game extends Phaser.Scene {
   private shards: Shard[] = [];
   private seen = new Map<number, SeenBlock>();
   private shakes = new Map<number, Shake>();
+  private impacts = new Map<number, { dx: number; dy: number }>();
   private unsubscribeHit?: () => void;
 
   constructor() {
@@ -59,8 +60,12 @@ export class Game extends Phaser.Scene {
     this.unsubscribe = playStore.subscribe(draw);
     this.unsubscribeHit = onMissileHit((hit) => {
       const point = this.screenToGame(hit.x, hit.y);
-      this.spark(point.x, point.y);
-      if (hit.blockId !== null) this.kick(hit.blockId);
+      const dir = this.hitVector(hit.dx, hit.dy);
+      if (hit.blockId !== null) {
+        this.impacts.set(hit.blockId, dir);
+        this.kick(hit.blockId);
+      }
+      this.spark(point.x, point.y, dir);
     });
     this.scale.on('resize', draw);
     this.events.once('shutdown', () => {
@@ -105,10 +110,13 @@ export class Game extends Phaser.Scene {
       const progress = Math.min(1, Math.max(0, (next ?? prev).progress));
       const center = rainCenter((next ?? prev).lane, (next ?? prev).columns, progress, width, height, top);
       if (!next) {
-        this.burst(center.x, center.y);
+        const dir = this.impacts.get(id);
+        if (dir) this.burstAlong(center.x, center.y, dir);
+        else this.burst(center.x, center.y);
+        this.impacts.delete(id);
         continue;
       }
-      if (next.hp < prev.hp) this.chip(center.x, center.y + BLOCK_HEIGHT / 2);
+      if (next.hp < prev.hp) this.chip(center.x, center.y + BLOCK_HEIGHT / 2, this.impacts.get(id));
     }
     this.seen = new Map(
       snapshot.blocks.map((block) => [
@@ -167,45 +175,72 @@ export class Game extends Phaser.Scene {
     }
   }
 
-  private spark(x: number, y: number) {
-    const pieces = 7;
+  private spark(x: number, y: number, dir: { dx: number; dy: number }) {
+    this.spray(x, y, dir, 7, 70, 0.38, 0.9, () => 0xffffff, (index) => ({
+      w: 2 + (index % 2),
+      h: 2 + (index % 2),
+    }));
+  }
+
+  private chip(x: number, y: number, dir: { dx: number; dy: number } | undefined) {
+    this.spray(x, y, dir ?? { dx: 0, dy: 1 }, 5, 110, 0.7, 0.85, (index) => (index % 2 === 0 ? 0xffc857 : 0xd85a4a), (index) => ({
+      w: 4 + (index % 3) * 2,
+      h: 3 + (index % 2) * 2,
+    }));
+  }
+
+  private burstAlong(x: number, y: number, dir: { dx: number; dy: number }) {
+    this.spray(x, y, dir, 12, 220, 1.2, 1.15, (index) => (index % 3 === 0 ? 0xffc857 : 0xff8a70), (index) => ({
+      w: 12 + (index % 4) * 7,
+      h: 8 + (index % 3) * 5,
+    }));
+  }
+
+  private spray(
+    x: number,
+    y: number,
+    dir: { dx: number; dy: number },
+    pieces: number,
+    speed: number,
+    life: number,
+    spread: number,
+    colorAt: (index: number) => number,
+    sizeAt: (index: number) => { w: number; h: number }
+  ) {
+    const length = Math.hypot(dir.dx, dir.dy) || 1;
+    const base = Math.atan2(dir.dy / length, dir.dx / length);
     for (let index = 0; index < pieces; index += 1) {
-      const angle = (Math.PI * 2 * index) / pieces;
-      const speed = 28 + (index % 3) * 18;
+      const offset = pieces === 1 ? 0 : (index / (pieces - 1) - 0.5) * spread;
+      const angle = base + offset;
+      const kick = speed * (0.72 + (index % 3) * 0.16);
+      const size = sizeAt(index);
+      const vx = Math.cos(angle) * kick;
+      const vy = Math.sin(angle) * kick;
       this.shards.push({
         x,
         y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        w: 2 + (index % 2),
-        h: 2 + (index % 2),
-        life: 0.38,
-        maxLife: 0.38,
+        vx,
+        vy,
+        w: size.w,
+        h: size.h,
+        life,
+        maxLife: life,
         spin: angle,
-        color: 0xffffff,
+        color: colorAt(index),
         fall: false,
       });
     }
   }
 
-  private chip(x: number, y: number) {
-    const pieces = 5;
-    for (let index = 0; index < pieces; index += 1) {
-      const side = index - (pieces - 1) / 2;
-      this.shards.push({
-        x,
-        y,
-        vx: side * 28,
-        vy: 36 + (index % 3) * 22,
-        w: 4 + (index % 3) * 2,
-        h: 3 + (index % 2) * 2,
-        life: 0.7,
-        maxLife: 0.7,
-        spin: side,
-        color: index % 2 === 0 ? 0xffc857 : 0xd85a4a,
-        fall: true,
-      });
-    }
+  private hitVector(dx: number, dy: number): { dx: number; dy: number } {
+    const canvas = document.querySelector('#game-container canvas');
+    if (!(canvas instanceof HTMLCanvasElement) || this.scale.width === 0 || this.scale.height === 0) return { dx, dy };
+    const bounds = canvas.getBoundingClientRect();
+    if (bounds.width === 0 || bounds.height === 0) return { dx, dy };
+    return {
+      dx: (dx / bounds.width) * this.scale.width,
+      dy: (dy / bounds.height) * this.scale.height,
+    };
   }
 
   private stepShards(dt: number, width: number, height: number) {
@@ -282,15 +317,25 @@ export class Game extends Phaser.Scene {
       graphics.fillStyle(0xfff6d8, 0.3 + heat * 0.45);
       graphics.fillRect(x - 4, y - 4, BLOCK_WIDTH + 8, BLOCK_HEIGHT + 8);
     }
-    graphics.fillStyle(aimed ? 0xffc857 : 0xd85a4a, 1);
+    graphics.fillStyle(aimed || block.doomed ? 0xd85a4a : 0xffc857, 1);
     graphics.fillRect(x, y, BLOCK_WIDTH, BLOCK_HEIGHT);
     if (aimed) {
       graphics.lineStyle(2, 0xfff6d8, 1);
       graphics.strokeRect(x, y, BLOCK_WIDTH, BLOCK_HEIGHT);
+      this.drawCaret(graphics, x, y);
     }
     graphics.fillStyle(0x14171f, 1);
     const remain = block.maxHp === 0 ? 0 : block.hp / block.maxHp;
     graphics.fillRect(x + 6, y + BLOCK_HEIGHT - 9, Math.round((BLOCK_WIDTH - 12) * remain), 4);
+  }
+
+  private drawCaret(graphics: Phaser.GameObjects.Graphics, x: number, y: number) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pulse = reduce ? 0 : Math.sin(this.lastTime / 160) * 2;
+    const tipX = x + BLOCK_WIDTH / 2;
+    const tipY = y - 14 + pulse;
+    graphics.fillStyle(0xfff6d8, 1);
+    graphics.fillTriangle(tipX - 6.4, tipY - 8.8, tipX + 6.4, tipY - 8.8, tipX, tipY);
   }
 }
 

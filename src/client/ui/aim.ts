@@ -11,6 +11,8 @@ export type MissileHit = {
   x: number;
   y: number;
   blockId: number | null;
+  dx: number;
+  dy: number;
 };
 
 type Point = {

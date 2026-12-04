@@ -2,15 +2,15 @@ import { HIT_HOLD_SECONDS, pendingBankDamage, type PlaySnapshot, type PlayStore 
 import { lengthForKey, LETTER_LENGTHS } from '../../shared/words/pick-bank';
 import { aimBlockBottom, blockBottom, clearShotHalts, emitMissileHit } from './aim';
 
-const LIFT_MS = 280;
-const OUTLINE_MS = 220;
-const SPREAD_MS = 680;
+const LIFT_MS = 168;
+const OUTLINE_MS = 132;
+const SPREAD_MS = 408;
 const SPREAD_GAP = 36;
 const SPIN_MS = 560;
-const CIRCLE_MS = 360;
+const CIRCLE_MS = 216;
 const CIRCLE_SIZE = 12;
-const LAUNCH_MS = 250;
-const FLIGHT_MS = 860;
+const LAUNCH_MS = 150;
+const FLIGHT_MS = 516;
 const SLIDE_MS = 300;
 const FLY_MS = 420;
 
@@ -63,7 +63,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const shorter = document.createElement('button');
   shorter.type = 'button';
   shorter.className = 'length-step';
-  shorter.textContent = '←';
+  shorter.textContent = '↓';
   shorter.setAttribute('aria-label', 'Shorter words');
   shorter.addEventListener('click', () => {
     store.changeLength(-1);
@@ -75,7 +75,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const longer = document.createElement('button');
   longer.type = 'button';
   longer.className = 'length-step';
-  longer.textContent = '→';
+  longer.textContent = '↑';
   longer.setAttribute('aria-label', 'Longer words');
   longer.addEventListener('click', () => {
     store.changeLength(1);
@@ -86,6 +86,10 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
 
   const launch = (chip: HTMLElement, word: string) => {
     if (chip.dataset.sent === 'true' || !store.get().bank.includes(word)) return;
+    const current = store.get();
+    const aimed = current.blocks[current.aim];
+    const target = aimed && !aimed.doomed ? aimed : current.blocks.find((block) => !block.doomed);
+    if (!target) return;
     chip.dataset.sent = 'true';
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       store.fire(word);
@@ -93,12 +97,12 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     }
     const shot = createShot(chip);
     const flight = flightToken;
-    const targetId = store.get().blocks[store.get().aim]?.id ?? null;
+    const targetId = target.id;
     store.send(word);
-    void animateShot(shot, targetId, () => {
+    void animateShot(shot, targetId, (path) => {
       if (flight !== flightToken) return;
       const impact = targetId !== null ? blockBottom(targetId) : null;
-      if (impact) emitMissileHit({ ...impact, blockId: targetId });
+      if (impact) emitMissileHit({ ...impact, blockId: targetId, dx: path.dx, dy: path.dy });
       if (targetId !== null) store.landLetter(targetId);
     }).catch(() => undefined);
   };
@@ -160,17 +164,27 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Tab') {
       event.preventDefault();
-      store.cycleAim();
+      store.cycleAim(event.shiftKey ? -1 : 1);
       return;
     }
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      store.changeLength(-1);
+      store.cycleAim(-1);
       return;
     }
     if (event.key === 'ArrowRight') {
       event.preventDefault();
+      store.cycleAim(1);
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
       store.changeLength(1);
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      store.changeLength(-1);
       return;
     }
     const keyedLength = lengthForKey(event.key);
@@ -295,7 +309,11 @@ function slideBank(list: HTMLElement, previous: ReadonlyMap<string, number>): vo
   }
 }
 
-async function animateShot(shot: HTMLElement, blockId: number | null, strike: () => void): Promise<void> {
+async function animateShot(
+  shot: HTMLElement,
+  blockId: number | null,
+  strike: (path: ShotPath) => void
+): Promise<void> {
   const released: HTMLElement[] = [];
   let queued = false;
   try {
@@ -411,10 +429,15 @@ function fillCircle(letter: HTMLElement): Promise<void> {
   });
 }
 
+type ShotPath = {
+  dx: number;
+  dy: number;
+};
+
 type PendingLetter = {
   letter: HTMLElement;
   blockId: number | null;
-  strike: () => void;
+  strike: (path: ShotPath) => void;
 };
 
 const pending: PendingLetter[] = [];
@@ -428,7 +451,7 @@ function cancelShots(): void {
   for (const node of document.querySelectorAll('.word-letter, .word-shot')) node.remove();
 }
 
-function queueLetters(letters: readonly HTMLElement[], blockId: number | null, strike: () => void): void {
+function queueLetters(letters: readonly HTMLElement[], blockId: number | null, strike: (path: ShotPath) => void): void {
   for (const letter of letters) pending.push({ letter, blockId, strike });
   void drain();
 }
@@ -443,8 +466,8 @@ async function drain(): Promise<void> {
       void fillCircle(next.letter)
         .then(() => flyLetter(next.letter, next.blockId))
         .then(
-          () => {
-            next.strike();
+          (path) => {
+            next.strike(path);
             next.letter.remove();
           },
           () => {
@@ -478,7 +501,7 @@ function liftOutOfBank(shot: HTMLElement): Promise<void> {
     .finished.then(() => undefined);
 }
 
-function flyLetter(letter: HTMLElement, blockId: number | null): Promise<void> {
+function flyLetter(letter: HTMLElement, blockId: number | null): Promise<ShotPath> {
   const start = letter.getBoundingClientRect();
   const fromX = start.left + start.width / 2;
   const fromY = start.top + start.height / 2;
@@ -502,7 +525,7 @@ function flyLetter(letter: HTMLElement, blockId: number | null): Promise<void> {
       }),
       { duration: FLIGHT_MS, easing: 'linear', fill: 'forwards' }
     )
-    .finished.then(() => undefined);
+    .finished.then(() => ({ dx: landX, dy: landY }));
 }
 
 function currentSpin(letter: HTMLElement): number {

@@ -70,15 +70,17 @@ export function blocksForLevel(level: number): Block[] {
   const speed = 1 / crossingSeconds;
   const lead = leadHp(level);
   const blocks: Block[] = [];
+  const first = count <= 1 ? 0 : level % count;
   for (let index = 0; index < count; index += 1) {
     const minor = index > 0;
     const maxHp = minor ? Math.max(2, Math.round(lead * 0.45)) : lead;
+    const order = (index - first + count) % count;
     blocks.push({
       id: level * 10 + index,
       hp: maxHp,
       maxHp,
       speed,
-      progress: -index * 0.14,
+      progress: -order * 0.14,
       lane: index,
       columns: count,
       fuse: 0,
@@ -176,18 +178,25 @@ export function submitWord(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
 export function sendWord(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
   if (snapshot.status === 'over' || !snapshot.bank.includes(word)) return snapshot;
   const bank = snapshot.bank.filter((entry) => entry !== word);
+  if (livingIndex(snapshot) < 0) return snapshot;
   const cleared: PlaySnapshot = {
     ...snapshot,
     bank: bank.length > 0 ? bank : refillBank(snapshot, seed),
     buffer: '',
     keystroke: 'idle',
   };
-  return reserveVolley(cleared, word.length, seed);
+  return reserveVolley(cleared, word.length);
 }
 
-function reserveVolley(snapshot: PlaySnapshot, letters: number, seed: number): PlaySnapshot {
+function livingIndex(snapshot: PlaySnapshot): number {
+  const aimed = snapshot.blocks[snapshot.aim];
+  if (aimed && !aimed.doomed) return Math.min(Math.max(0, snapshot.aim), snapshot.blocks.length - 1);
+  return snapshot.blocks.findIndex((block) => !block.doomed);
+}
+
+function reserveVolley(snapshot: PlaySnapshot, letters: number): PlaySnapshot {
   if (letters <= 0 || snapshot.blocks.length === 0) return snapshot;
-  const index = Math.min(Math.max(0, snapshot.aim), snapshot.blocks.length - 1);
+  const index = livingIndex(snapshot);
   const target = snapshot.blocks[index];
   if (!target || target.doomed) return snapshot;
   const inbound = target.inbound + letters;
@@ -195,29 +204,19 @@ function reserveVolley(snapshot: PlaySnapshot, letters: number, seed: number): P
   const blocks = snapshot.blocks.map((block, blockIndex) =>
     blockIndex === index ? { ...block, inbound, doomed, fuse: doomed ? 0 : block.fuse } : block
   );
-  const reserved = { ...snapshot, blocks };
+  const reserved = { ...snapshot, blocks, aim: index };
   if (!doomed) return reserved;
-  return retarget(reserved, seed);
+  return retarget(reserved);
 }
 
-function retarget(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
+function retarget(snapshot: PlaySnapshot): PlaySnapshot {
   const doomedIndex = snapshot.blocks.findIndex((block) => block.doomed);
   let aim = doomedIndex < 0 ? snapshot.aim : doomedIndex;
   for (let step = 0; step < snapshot.blocks.length; step += 1) {
     aim = (aim + 1) % snapshot.blocks.length;
     if (!snapshot.blocks[aim]?.doomed) return { ...snapshot, aim };
   }
-  const wave = snapshot.wave + 1;
-  const spawned = blocksForLevel(wave);
-  return {
-    ...snapshot,
-    blocks: [...snapshot.blocks, ...spawned],
-    wave,
-    aim: snapshot.blocks.length,
-    bank: pickWordBank(DICTIONARY, mixSeed(seed, wave), BANK_SIZE, snapshot.letterLength),
-    buffer: '',
-    keystroke: 'idle',
-  };
+  return snapshot;
 }
 
 function damageBlock(snapshot: PlaySnapshot, index: number, damage: number, lastShot: string, seed: number): PlaySnapshot {
@@ -272,13 +271,14 @@ function removeBlock(snapshot: PlaySnapshot, index: number, score: number, lastS
       bankMaxHp: snapshot.bankMaxHp,
     };
   }
-  const aim = blocks.findIndex((block) => block.id === aimedId);
+  const kept = blocks.findIndex((block) => block.id === aimedId && !block.doomed);
+  const living = blocks.findIndex((block) => !block.doomed);
   return {
     ...snapshot,
     blocks,
     score,
     lastShot,
-    aim: aim < 0 ? 0 : aim,
+    aim: kept >= 0 ? kept : Math.max(0, living),
   };
 }
 
@@ -308,12 +308,14 @@ export function approach(snapshot: PlaySnapshot, dt: number): ApproachStep {
       continue;
     }
     if (block.fuse > 0) {
-      const fuse = block.fuse - dt;
+      const held = Math.min(Math.max(0, block.hold), dt);
+      const hold = block.hold - held;
+      const fuse = block.fuse - (dt - held);
       if (fuse <= 0) {
         breaches.push({ id: block.id, lane: block.lane, columns: block.columns });
         continue;
       }
-      blocks.push({ ...block, progress: 1, fuse });
+      blocks.push({ ...block, progress: 1, fuse, hold });
       continue;
     }
     const held = Math.min(Math.max(0, block.hold), dt);
@@ -353,11 +355,11 @@ export function approach(snapshot: PlaySnapshot, dt: number): ApproachStep {
   };
 }
 
-export function cycleAim(snapshot: PlaySnapshot): PlaySnapshot {
+export function cycleAim(snapshot: PlaySnapshot, direction: -1 | 1 = 1): PlaySnapshot {
   if (snapshot.status === 'over' || snapshot.blocks.length < 2) return snapshot;
   let aim = snapshot.aim;
   for (let step = 0; step < snapshot.blocks.length; step += 1) {
-    aim = (aim + 1) % snapshot.blocks.length;
+    aim = (aim + direction + snapshot.blocks.length) % snapshot.blocks.length;
     if (!snapshot.blocks[aim]?.doomed) return { ...snapshot, aim };
   }
   return snapshot;
@@ -394,7 +396,7 @@ export type PlayStore = {
   send: (word: string) => void;
   land: (word: string) => void;
   landLetter: (blockId?: number) => void;
-  cycleAim: () => void;
+  cycleAim: (direction?: -1 | 1) => void;
   advance: (dt: number) => ApproachStep;
   restart: () => void;
   changeLength: (direction: -1 | 1) => void;
@@ -440,8 +442,8 @@ export function createPlayStore(seed: number): PlayStore {
     landLetter(blockId) {
       publish(landLetter(snapshot, seed, blockId));
     },
-    cycleAim() {
-      publish(cycleAim(snapshot));
+    cycleAim(direction = 1) {
+      publish(cycleAim(snapshot, direction));
     },
     advance(dt) {
       const step = approach(snapshot, dt);

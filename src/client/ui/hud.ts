@@ -4,7 +4,8 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
   const render = () => {
     const snapshot = store.get();
     const aimed = snapshot.blocks[snapshot.aim];
-    const target = aimed && !aimed.doomed ? aimed : snapshot.blocks.find((block) => !block.doomed);
+    const living = aimed && !aimed.doomed ? aimed : snapshot.blocks.find((block) => !block.doomed);
+    const target = living ?? aimed ?? snapshot.blocks[0];
     const labels = [
       `Level ${snapshot.wave}`,
       `Score ${snapshot.score}`,
