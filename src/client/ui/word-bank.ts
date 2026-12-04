@@ -1,4 +1,4 @@
-import { HIT_HOLD_SECONDS, pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
+import { BONUS_SECONDS, HIT_HOLD_SECONDS, pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
 import { lengthForKey, LETTER_LENGTHS } from '../../shared/words/pick-bank';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import impactSound from '../assets/impact.wav';
@@ -30,11 +30,26 @@ export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void
   const fill = root.querySelector('.bank-health-fill');
   const threat = root.querySelector('.bank-health-threat');
   if (!(health instanceof HTMLElement) || !(fill instanceof HTMLElement) || !(threat instanceof HTMLElement)) return;
+  if (snapshot.status === 'bonus') {
+    const elapsed = BONUS_SECONDS - snapshot.bonus;
+    const ratio = Math.min(1, Math.max(0, elapsed / BONUS_SECONDS));
+    health.classList.add('is-bonus');
+    health.setAttribute('aria-label', 'Next level');
+    health.setAttribute('aria-valuemax', String(BONUS_SECONDS));
+    health.setAttribute('aria-valuenow', String(Math.max(0, snapshot.bonus)));
+    health.style.setProperty('--threat', '0');
+    fill.style.width = `${ratio * 100}%`;
+    fill.style.background = '#ffffff';
+    threat.style.opacity = '0';
+    return;
+  }
   const max = snapshot.bankMaxHp === 0 ? 1 : snapshot.bankMaxHp;
   const pending = pendingBankDamage(snapshot);
   const ratio = Math.max(0, snapshot.bankHp) / max;
   const loss = Math.min(snapshot.bankHp, pending) / max;
   const opacity = pending === 0 ? 0 : Math.min(1, pending / max);
+  health.classList.remove('is-bonus');
+  health.setAttribute('aria-label', 'Word bank health');
   health.setAttribute('aria-valuemax', String(snapshot.bankMaxHp));
   health.setAttribute('aria-valuenow', String(snapshot.bankHp));
   health.style.setProperty('--threat', opacity.toFixed(3));
@@ -98,6 +113,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const launch = (chip: HTMLElement, word: string) => {
     if (chip.dataset.sent === 'true' || !store.get().bank.includes(word)) return;
     const current = store.get();
+    if (current.status !== 'play') return;
     const aimed = current.blocks[current.aim];
     const target = aimed && !aimed.doomed ? aimed : current.blocks.find((block) => !block.doomed);
     if (!target) return;
@@ -120,14 +136,76 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     }).catch(() => undefined);
   };
 
+  let sweeping = false;
+  let awaitingLevel = false;
+  let readyLeaving = false;
+
+  const showReady = () => {
+    if (list.querySelector('.ready-line')) return;
+    list.dataset.bank = '';
+    list.replaceChildren();
+    const line = document.createElement('p');
+    line.className = 'ready-line';
+    line.textContent = 'Get ready for the next round...';
+    list.append(line);
+    if (motionOk()) flyFromRight(line, list);
+  };
+
+  const dismissReady = (): boolean => {
+    const line = list.querySelector('.ready-line');
+    if (!(line instanceof HTMLElement)) return false;
+    if (readyLeaving) return true;
+    if (!motionOk()) {
+      line.remove();
+      return false;
+    }
+    readyLeaving = true;
+    void flyToLeft(line, list).then(() => {
+      readyLeaving = false;
+      line.remove();
+      render();
+    });
+    return true;
+  };
+
   const render = () => {
     const snapshot = store.get();
     paintBankHealth(root, snapshot);
+    if (snapshot.status === 'bonus' && snapshot.bonusHeld) {
+      shorter.disabled = true;
+      longer.disabled = true;
+      input.classList.remove('is-match', 'is-miss');
+      input.replaceChildren();
+      const heldCaret = document.createElement('span');
+      heldCaret.className = 'word-caret';
+      heldCaret.setAttribute('aria-hidden', 'true');
+      input.append(heldCaret);
+      input.setAttribute('aria-label', 'Type a word');
+      if (sweeping) return;
+      awaitingLevel = true;
+      if (!motionOk()) {
+        store.releaseBonus();
+        return;
+      }
+      sweeping = true;
+      void sweepLeft(list).then(
+        () => {
+          sweeping = false;
+          store.releaseBonus();
+        },
+        () => {
+          sweeping = false;
+          store.releaseBonus();
+        }
+      );
+      return;
+    }
     const shortest = LETTER_LENGTHS[0] ?? snapshot.letterLength;
     const longest = LETTER_LENGTHS.at(-1) ?? snapshot.letterLength;
     lengthLabel.textContent = `${snapshot.letterLength} letters`;
-    shorter.disabled = snapshot.letterLength <= shortest;
-    longer.disabled = snapshot.letterLength >= longest;
+    const bonus = snapshot.status === 'bonus';
+    shorter.disabled = bonus || snapshot.letterLength <= shortest;
+    longer.disabled = bonus || snapshot.letterLength >= longest;
 
     input.classList.toggle('is-match', snapshot.keystroke === 'match');
     input.classList.toggle('is-miss', snapshot.keystroke === 'miss');
@@ -143,6 +221,12 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     caret.setAttribute('aria-hidden', 'true');
     input.append(caret);
     input.setAttribute('aria-label', snapshot.buffer ? `Typed ${snapshot.buffer}` : 'Type a word');
+
+    if (snapshot.status !== 'bonus' && dismissReady()) return;
+    if (snapshot.status === 'bonus') {
+      showReady();
+      return;
+    }
 
     const previous = new Map(
       [...list.querySelectorAll<HTMLElement>('.word-chip')].map((node) => [
@@ -166,14 +250,33 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       if (!(node instanceof HTMLElement)) continue;
       paintWord(node, node.dataset.word ?? '', snapshot.buffer);
     }
-    if (!rebuilt || previous.size === 0 || !motionOk()) return;
+    if (!rebuilt || !motionOk()) return;
     const fresh = snapshot.bank.some((word) => !previous.has(word));
+    if (previous.size === 0) {
+      if (awaitingLevel && fresh) flyIn(list);
+      if (snapshot.bank.length > 0) awaitingLevel = false;
+      return;
+    }
     if (fresh) flyIn(list);
     else slideBank(list, previous);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (store.get().status === 'over') return;
+    const snapshot = store.get();
+    if (snapshot.status === 'over') return;
+    if (snapshot.status === 'bonus') {
+      if (
+        event.key === ' ' ||
+        event.key === 'Enter' ||
+        event.key === 'Tab' ||
+        event.key === 'Backspace' ||
+        event.key.startsWith('Arrow') ||
+        /^[0-9a-zA-Z]$/.test(event.key)
+      ) {
+        event.preventDefault();
+      }
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Tab') {
       event.preventDefault();
@@ -235,7 +338,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   let status = store.get().status;
   store.subscribe(() => {
     const next = store.get().status;
-    if (next !== status) cancelShots();
+    if (next === 'over' || (status === 'over' && next === 'play')) cancelShots();
     status = next;
     render();
   });
@@ -312,6 +415,54 @@ function shakeBank(list: HTMLElement): void {
 
 function motionOk(): boolean {
   return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+const SWEEP_MS = 420;
+
+function sweepLeft(list: HTMLElement): Promise<void> {
+  const distance = Math.max(list.clientWidth, 280);
+  const chips = [...list.querySelectorAll('.word-chip')];
+  if (chips.length === 0) return Promise.resolve();
+  const animations = chips.map((chip) =>
+    chip.animate(
+      [
+        { transform: 'translateX(0)', opacity: 1 },
+        { transform: `translateX(-${distance}px)`, opacity: 0 },
+      ],
+      { duration: SWEEP_MS, easing: 'ease-in', fill: 'forwards' }
+    )
+  );
+  return Promise.all(
+    animations.map((animation) =>
+      animation.finished.then(
+        () => undefined,
+        () => undefined
+      )
+    )
+  ).then(() => undefined);
+}
+
+function flyFromRight(node: HTMLElement, list: HTMLElement): void {
+  const distance = Math.max(list.clientWidth, 240);
+  node.animate(
+    [{ transform: `translateX(${distance}px)` }, { transform: 'translateX(0px)' }],
+    { duration: FLY_MS, easing: 'cubic-bezier(0.16, 0.84, 0.32, 1)', fill: 'backwards' }
+  );
+}
+
+function flyToLeft(node: HTMLElement, list: HTMLElement): Promise<void> {
+  const distance = Math.max(list.clientWidth, 280);
+  const animation = node.animate(
+    [
+      { transform: 'translateX(0)', opacity: 1 },
+      { transform: `translateX(-${distance}px)`, opacity: 0 },
+    ],
+    { duration: SWEEP_MS, easing: 'ease-in', fill: 'forwards' }
+  );
+  return animation.finished.then(
+    () => undefined,
+    () => undefined
+  );
 }
 
 function flyIn(list: HTMLElement): void {

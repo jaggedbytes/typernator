@@ -65,10 +65,11 @@ const TIER_ORDER: readonly RarityTier[] = [1, 1.5, 2, 3];
 type TierQuota = { tier: RarityTier; count: number };
 
 /**
- * A five-word bank. Half the time it is three common and two uncommon.
+ * A five-word bank. Many lists are entirely common.
  * A rare word replaces an uncommon one less often, and an epic word is the least likely seat.
  */
 const FIVE_WORD_PATTERNS: readonly { weight: number; seats: readonly RarityTier[] }[] = [
+  { weight: 10, seats: [1, 1, 1, 1, 1] },
   { weight: 10, seats: [1, 1, 1, 1.5, 1.5] },
   { weight: 5, seats: [1, 1, 1, 1.5, 2] },
   { weight: 3, seats: [1, 1, 1, 1, 1.5] },
@@ -184,11 +185,26 @@ export function pickWordBank(
   dictionary: readonly string[] = DICTIONARY,
   seed = 1,
   size = BANK_SIZE,
-  length = MIN_WORD_LENGTH
+  length = MIN_WORD_LENGTH,
+  exclude?: ReadonlySet<string>
+): string[] {
+  const bank = drawBank(dictionary, seed, size, length, exclude);
+  if (!exclude || exclude.size === 0 || bank.length >= size) return bank;
+  const picked = new Set(bank);
+  const more = drawBank(dictionary, mixSeed(seed, size + 1), size - bank.length, length, picked);
+  return [...bank, ...more].sort((left, right) => left.localeCompare(right));
+}
+
+function drawBank(
+  dictionary: readonly string[],
+  seed: number,
+  size: number,
+  length: number,
+  exclude?: ReadonlySet<string>
 ): string[] {
   const groups = new Map<RarityTier, string[]>();
   for (const word of dictionary) {
-    if (word.length !== length) continue;
+    if (word.length !== length || exclude?.has(word)) continue;
     const tier = rarityMultiplier(word);
     const group = groups.get(tier);
     if (group) group.push(word);

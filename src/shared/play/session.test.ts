@@ -7,6 +7,7 @@ import { lengthForKey, LETTER_LENGTHS, MAX_WORD_LENGTH, mixSeed, pickWordBank } 
 import {
   approach,
   backspace,
+  BONUS_SECONDS,
   FUSE_SECONDS,
   pendingBankDamage,
   blockCount,
@@ -19,6 +20,7 @@ import {
   HIT_HOLD_SECONDS,
   landLetter,
   landShot,
+  releaseBonus,
   setLetterLength,
   sendWord,
   submitWord,
@@ -134,6 +136,26 @@ test('a new play rolls a new word bank', () => {
   assert.equal(store.get().status, 'play');
 });
 
+test('a word is dealt once in a play and a list can be all common words', () => {
+  let allCommon = 0;
+  for (let seed = 1; seed <= 80; seed += 1) {
+    const bank = pickWordBank(DICTIONARY, seed, 5, 6);
+    if (bank.every((word) => rarityMultiplier(word) === 1)) allCommon += 1;
+  }
+  assert.ok(allCommon > 0);
+
+  let snapshot = createSnapshot(5);
+  const dealt = new Set(snapshot.bank);
+  for (let step = 0; step < 8; step += 1) {
+    const length = snapshot.letterLength === 3 ? 4 : 3;
+    snapshot = setLetterLength(snapshot, length, 5);
+    for (const word of snapshot.bank) {
+      assert.equal(dealt.has(word), false, word);
+      dealt.add(word);
+    }
+  }
+});
+
 test('a bank is one letter length and defaults to 3', () => {
   const bank = pickWordBank(DICTIONARY, 42);
   assert.equal(bank.length, 5);
@@ -190,7 +212,8 @@ test('number keys jump to a letter length, with 1 at 3 and 0 at 12', () => {
   assert.equal(setLetterLength(sixes, 13, seed), sixes);
 
   const back = setLetterLength(sixes, lengthForKey('1') ?? 0, seed);
-  assert.deepEqual(back.bank, start.bank);
+  assert.equal(back.letterLength, 3);
+  assert.ok(back.bank.every((word) => !start.bank.includes(word)));
 });
 
 test('typing a bank word damages the nearest block by its length', () => {
@@ -207,6 +230,9 @@ test('typing a bank word damages the nearest block by its length', () => {
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const typed = typeLetter(typeLetter(typeLetter(snapshot, 'c', 1), 'a', 1), 't', 1);
@@ -240,6 +266,9 @@ test('a word destroys only the aimed block', () => {
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const fired = fireWord(snapshot, 'planet', 1);
@@ -263,6 +292,9 @@ test('a matching keystroke stays green and a miss leaves the buffer unchanged', 
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const matched = typeLetter(snapshot, 'c', 1);
@@ -293,6 +325,9 @@ test('a sent word frees the next word before its shot lands', () => {
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const sent = sendWord(snapshot, 'cat', 1);
@@ -325,6 +360,9 @@ test('letters damage the block one at a time and leave the typed word alone', ()
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const first = landLetter(snapshot, 1);
@@ -355,6 +393,9 @@ test('extra missiles from one word stay on that block', () => {
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const grazed = landLetter(snapshot, 1, 4);
@@ -390,6 +431,9 @@ test('an overkill word stays on its block until the last missile, then the next 
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const sent = sendWord(snapshot, 'environment', 1);
@@ -436,33 +480,56 @@ test('the next level waits until every block from this one is gone', () => {
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const sent = sendWord(snapshot, 'environment', 1);
+  assert.equal(sent.status, 'bonus');
+  assert.equal(BONUS_SECONDS, 10);
+  assert.equal(sent.bonus, BONUS_SECONDS);
+  assert.equal(sent.bonusHeld, true);
   assert.equal(sent.wave, 1);
+  assert.deepEqual(sent.bank, []);
   assert.equal(sent.blocks.length, 1);
   assert.equal(sent.blocks[0]?.id, 10);
   assert.equal(sent.blocks[0]?.doomed, true);
+  assert.equal(setLetterLength(sent, 4, 1), sent);
+  assert.equal(typeLetter(sent, 'c', 1), sent);
+  assert.equal(sendWord(sent, 'cat', 1), sent);
 
-  const waiting = { ...sent, bank: ['cat'], buffer: '' };
-  assert.equal(sendWord(waiting, 'cat', 1), waiting);
+  const open = releaseBonus(sent);
+  const held = { ...open, bank: ['cat'] as const };
+  assert.equal(sendWord(held, 'cat', 1), held);
 
-  const parked = approach(sent, 1);
+  const parked = approach(open, 1);
   assert.equal(parked.breaches.length, 0);
   assert.equal(parked.snapshot.bankHp, 10);
   assert.equal(parked.snapshot.wave, 1);
+  assert.equal(parked.snapshot.status, 'bonus');
 
-  let current = sent;
+  let current = open;
   for (let count = 0; count < 10; count += 1) {
     current = landLetter(current, 1, 10);
     assert.equal(current.wave, 1);
     assert.equal(current.blocks[0]?.id, 10);
   }
-  const done = landLetter(current, 1, 10);
-  assert.equal(done.wave, 2);
-  assert.equal(done.blocks.length, 1);
-  assert.equal(done.blocks[0]?.id, 20);
-  assert.equal(done.blocks[0]?.doomed, false);
+  const cleared = landLetter(current, 1, 10);
+  assert.equal(cleared.status, 'bonus');
+  assert.equal(cleared.wave, 1);
+  assert.equal(cleared.blocks.length, 0);
+
+  const early = approach(cleared, BONUS_SECONDS - 0.1);
+  assert.equal(early.snapshot.status, 'bonus');
+  assert.equal(early.snapshot.wave, 1);
+  const done = approach(early.snapshot, 0.1);
+  assert.equal(done.snapshot.status, 'play');
+  assert.equal(done.snapshot.wave, 2);
+  assert.equal(done.snapshot.blocks.length, 1);
+  assert.equal(done.snapshot.blocks[0]?.id, 20);
+  assert.equal(done.snapshot.blocks[0]?.doomed, false);
+  assert.equal(done.snapshot.bank.length, 5);
 });
 
 test('a hit holds the block still, then it falls once the hits stop', () => {
@@ -479,6 +546,9 @@ test('a hit holds the block still, then it falls once the hits stop', () => {
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const hit = landLetter(snapshot, 1, 4);
@@ -509,6 +579,9 @@ test('missile hits pause the explosion timer of a block sitting on the bank', ()
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const hit = landLetter(sitting, 1, 4);
@@ -564,6 +637,9 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
     status: 'play',
     bankHp: 10,
     bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
   };
 
   const aimed = cycleAim(snapshot);

@@ -82,6 +82,10 @@ body {
   background: #3ddc84;
 }
 
+.bank-health.is-bonus .bank-health-fill {
+  background: #ffffff;
+}
+
 .bank-health-threat {
   position: absolute;
   top: -3px;
@@ -96,9 +100,21 @@ body {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
+  align-content: center;
   gap: 8px;
+  min-height: calc(16px + 16px + 4px);
   overflow: hidden;
   font-family: ui-monospace, 'Cascadia Code', monospace;
+}
+
+.ready-line {
+  margin: 0;
+  color: #fff6d8;
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .word-input {

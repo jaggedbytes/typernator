@@ -140,6 +140,7 @@ export class Game extends Phaser.Scene {
 
   private noteBreaks(prior: PlaySnapshot, next: PlaySnapshot) {
     if (prior.status === 'over' || next.wave < prior.wave || next.bankHp !== prior.bankHp) return;
+    if (prior.status === 'bonus' && next.status === 'play') return;
     const gained = Math.max(0, next.score - prior.score);
     let attributed = false;
     for (const block of prior.blocks) {
