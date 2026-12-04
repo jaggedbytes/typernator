@@ -1,6 +1,6 @@
-import { pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
+import { HIT_HOLD_SECONDS, pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
 import { lengthForKey, LETTER_LENGTHS } from '../../shared/words/pick-bank';
-import { activeBlockTarget } from './aim';
+import { aimBlockBottom, blockBottom, clearShotHalts, emitMissileHit } from './aim';
 
 const LIFT_MS = 280;
 const OUTLINE_MS = 220;
@@ -8,7 +8,7 @@ const SPREAD_MS = 680;
 const SPREAD_GAP = 36;
 const SPIN_MS = 560;
 const CIRCLE_MS = 360;
-const CIRCLE_SIZE = 20;
+const CIRCLE_SIZE = 12;
 const LAUNCH_MS = 250;
 const FLIGHT_MS = 860;
 const SLIDE_MS = 300;
@@ -93,10 +93,13 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     }
     const shot = createShot(chip);
     const flight = flightToken;
+    const targetId = store.get().blocks[store.get().aim]?.id ?? null;
     store.send(word);
-    void animateShot(shot, () => {
+    void animateShot(shot, targetId, () => {
       if (flight !== flightToken) return;
-      store.landLetter();
+      const impact = targetId !== null ? blockBottom(targetId) : null;
+      if (impact) emitMissileHit({ ...impact, blockId: targetId });
+      if (targetId !== null) store.landLetter(targetId);
     }).catch(() => undefined);
   };
 
@@ -292,7 +295,7 @@ function slideBank(list: HTMLElement, previous: ReadonlyMap<string, number>): vo
   }
 }
 
-async function animateShot(shot: HTMLElement, strike: () => void): Promise<void> {
+async function animateShot(shot: HTMLElement, blockId: number | null, strike: () => void): Promise<void> {
   const released: HTMLElement[] = [];
   let queued = false;
   try {
@@ -307,8 +310,7 @@ async function animateShot(shot: HTMLElement, strike: () => void): Promise<void>
     shot.remove();
     if (letters.length === 0) return;
     await spreadAndSpin(letters);
-    const ranks = letters.map((_, index) => (letters.length === 1 ? 0.5 : index / (letters.length - 1)));
-    queueLetters(letters, ranks, strike);
+    queueLetters(letters, blockId, strike);
     queued = true;
   } finally {
     shot.remove();
@@ -390,7 +392,7 @@ function fillCircle(letter: HTMLElement): Promise<void> {
         width: `${CIRCLE_SIZE}px`,
         height: `${CIRCLE_SIZE}px`,
         borderRadius: '50%',
-        backgroundColor: '#3ddc84',
+        backgroundColor: '#ffffff',
         color: 'transparent',
       },
     ],
@@ -403,7 +405,7 @@ function fillCircle(letter: HTMLElement): Promise<void> {
     letter.style.width = `${CIRCLE_SIZE}px`;
     letter.style.height = `${CIRCLE_SIZE}px`;
     letter.style.borderRadius = '50%';
-    letter.style.backgroundColor = '#3ddc84';
+    letter.style.backgroundColor = '#ffffff';
     letter.style.color = 'transparent';
     letter.textContent = '';
   });
@@ -411,7 +413,7 @@ function fillCircle(letter: HTMLElement): Promise<void> {
 
 type PendingLetter = {
   letter: HTMLElement;
-  rank: number;
+  blockId: number | null;
   strike: () => void;
 };
 
@@ -422,13 +424,12 @@ let flightToken = 0;
 function cancelShots(): void {
   flightToken += 1;
   pending.length = 0;
+  clearShotHalts();
   for (const node of document.querySelectorAll('.word-letter, .word-shot')) node.remove();
 }
 
-function queueLetters(letters: readonly HTMLElement[], ranks: readonly number[], strike: () => void): void {
-  letters.forEach((letter, index) => {
-    pending.push({ letter, rank: ranks[index] ?? 0.5, strike });
-  });
+function queueLetters(letters: readonly HTMLElement[], blockId: number | null, strike: () => void): void {
+  for (const letter of letters) pending.push({ letter, blockId, strike });
   void drain();
 }
 
@@ -440,7 +441,7 @@ async function drain(): Promise<void> {
       const next = pending.shift();
       if (!next) break;
       void fillCircle(next.letter)
-        .then(() => flyLetter(next.letter, next.rank))
+        .then(() => flyLetter(next.letter, next.blockId))
         .then(
           () => {
             next.strike();
@@ -477,24 +478,25 @@ function liftOutOfBank(shot: HTMLElement): Promise<void> {
     .finished.then(() => undefined);
 }
 
-function flyLetter(letter: HTMLElement, rank: number): Promise<void> {
+function flyLetter(letter: HTMLElement, blockId: number | null): Promise<void> {
   const start = letter.getBoundingClientRect();
   const fromX = start.left + start.width / 2;
   const fromY = start.top + start.height / 2;
   const elapsed = currentSpin(letter);
   const fallback = centerOf(document.getElementById('game-container'));
-  const target = activeBlockTarget() ?? { ...fallback, width: 320 };
+  const aimed = blockId === null ? null : aimBlockBottom(blockId, FLIGHT_MS / 1000, HIT_HOLD_SECONDS);
+  const target = aimed ?? { x: fallback.x, y: fallback.y };
   const landX = target.x - fromX;
   const landY = target.y - fromY;
-  const frames = 32;
+  const frames = 24;
   return letter
     .animate(
       Array.from({ length: frames }, (_, index) => {
         const t = index / (frames - 1);
-        const point = spellPoint(t, landX, landY, rank);
+        const surge = (Math.exp(3.4 * t) - 1) / (Math.exp(3.4) - 1);
         const angle = ((elapsed + t * FLIGHT_MS) / SPIN_MS) * 360;
         return {
-          transform: `translate(${point.x}px, ${point.y}px) rotate(${angle}deg) scale(${1 - t * 0.12})`,
+          transform: `translate(${landX * surge}px, ${landY * surge}px) rotate(${angle}deg)`,
           offset: t,
         };
       }),
@@ -508,20 +510,6 @@ function currentSpin(letter: HTMLElement): number {
   const elapsed = Number(spin?.currentTime ?? 0);
   spin?.cancel();
   return elapsed;
-}
-
-function spellPoint(t: number, landX: number, landY: number, rank: number): { x: number; y: number } {
-  const surge = (Math.exp(3.4 * t) - 1) / (Math.exp(3.4) - 1);
-  const length = Math.hypot(landX, landY) || 1;
-  const side = rank - 0.5;
-  const envelope = Math.sin(Math.PI * t) ** 2;
-  const phase = side * 3.4;
-  const flow = Math.sin(t * Math.PI * 2 + phase) + Math.sin(t * Math.PI * 3.2 + phase * 1.4) * 0.4;
-  const amp = 18 + Math.abs(side) * 16;
-  return {
-    x: landX * surge + (-landY / length) * amp * flow * envelope,
-    y: landY * surge + (landX / length) * amp * flow * envelope,
-  };
 }
 
 function centerOf(node: HTMLElement | null): { x: number; y: number } {

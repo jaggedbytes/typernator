@@ -1,11 +1,13 @@
 import * as Phaser from 'phaser';
 import { FUSE_SECONDS, type Block, type PlaySnapshot } from '../../shared/play/session';
 import { playStore } from '../session';
-import { setActiveBlockAim } from '../ui/aim';
+import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
 import { paintBankHealth } from '../ui/word-bank';
 
 const BLOCK_WIDTH = 96;
 const BLOCK_HEIGHT = 36;
+const SHAKE_SECONDS = 0.2;
+const OVERKILL_SHAKE_SECONDS = 0.34;
 
 type Shard = {
   x: number;
@@ -15,8 +17,23 @@ type Shard = {
   w: number;
   h: number;
   life: number;
+  maxLife: number;
   spin: number;
   color: number;
+  fall: boolean;
+};
+
+type SeenBlock = {
+  hp: number;
+  lane: number;
+  columns: number;
+  progress: number;
+};
+
+type Shake = {
+  left: number;
+  duration: number;
+  violent: boolean;
 };
 
 export class Game extends Phaser.Scene {
@@ -24,6 +41,9 @@ export class Game extends Phaser.Scene {
   private unsubscribe?: () => void;
   private lastTime = 0;
   private shards: Shard[] = [];
+  private seen = new Map<number, SeenBlock>();
+  private shakes = new Map<number, Shake>();
+  private unsubscribeHit?: () => void;
 
   constructor() {
     super('Game');
@@ -37,9 +57,15 @@ export class Game extends Phaser.Scene {
       this.drawBlocks(playStore.get(), this.scale.width, this.scale.height, top);
     };
     this.unsubscribe = playStore.subscribe(draw);
+    this.unsubscribeHit = onMissileHit((hit) => {
+      const point = this.screenToGame(hit.x, hit.y);
+      this.spark(point.x, point.y);
+      if (hit.blockId !== null) this.kick(hit.blockId);
+    });
     this.scale.on('resize', draw);
     this.events.once('shutdown', () => {
       this.unsubscribe?.();
+      this.unsubscribeHit?.();
       this.scale.off('resize', draw);
     });
     draw();
@@ -55,12 +81,69 @@ export class Game extends Phaser.Scene {
     const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 16;
     const bank = document.getElementById('word-bank');
     if (bank) paintBankHealth(bank, step.snapshot);
+    const breached = new Set(step.breaches.map((breach) => breach.id));
     for (const breach of step.breaches) {
       const center = rainCenter(breach.lane, breach.columns, 1, width, height, top);
       this.burst(center.x, center.y);
     }
+    this.reactToHits(step.snapshot, breached, width, height, top);
+    this.stepShakes(dt);
     this.stepShards(dt, width, height);
     this.drawBlocks(step.snapshot, width, height, top);
+  }
+
+  private reactToHits(
+    snapshot: PlaySnapshot,
+    breached: ReadonlySet<number>,
+    width: number,
+    height: number,
+    top: number
+  ) {
+    for (const [id, prev] of this.seen) {
+      if (breached.has(id)) continue;
+      const next = snapshot.blocks.find((block) => block.id === id);
+      const progress = Math.min(1, Math.max(0, (next ?? prev).progress));
+      const center = rainCenter((next ?? prev).lane, (next ?? prev).columns, progress, width, height, top);
+      if (!next) {
+        this.burst(center.x, center.y);
+        continue;
+      }
+      if (next.hp < prev.hp) this.chip(center.x, center.y + BLOCK_HEIGHT / 2);
+    }
+    this.seen = new Map(
+      snapshot.blocks.map((block) => [
+        block.id,
+        { hp: block.hp, lane: block.lane, columns: block.columns, progress: block.progress },
+      ])
+    );
+  }
+
+  private kick(id: number) {
+    const block = playStore.get().blocks.find((entry) => entry.id === id);
+    const violent = block !== undefined && block.doomed && block.inbound > block.hp;
+    const duration = violent ? OVERKILL_SHAKE_SECONDS : SHAKE_SECONDS;
+    this.shakes.set(id, { left: duration, duration, violent });
+  }
+
+  private stepShakes(dt: number) {
+    for (const [id, shake] of this.shakes) {
+      const left = shake.left - dt;
+      if (left <= 0) this.shakes.delete(id);
+      else this.shakes.set(id, { ...shake, left });
+    }
+  }
+
+  private screenToGame(x: number, y: number): { x: number; y: number } {
+    const canvas = document.querySelector('#game-container canvas');
+    if (!(canvas instanceof HTMLCanvasElement) || this.scale.width === 0 || this.scale.height === 0) {
+      return { x, y };
+    }
+    const bounds = canvas.getBoundingClientRect();
+    if (bounds.width === 0 || bounds.height === 0) return { x, y };
+    return {
+      x: ((x - bounds.left) / bounds.width) * this.scale.width,
+      y: ((y - bounds.top) / bounds.height) * this.scale.height,
+    };
   }
 
   private burst(x: number, y: number) {
@@ -76,8 +159,51 @@ export class Game extends Phaser.Scene {
         w: 12 + (index % 4) * 7,
         h: 8 + (index % 3) * 5,
         life: 1.5,
+        maxLife: 1.5,
         spin: angle,
         color: index % 3 === 0 ? 0xffc857 : 0xff8a70,
+        fall: true,
+      });
+    }
+  }
+
+  private spark(x: number, y: number) {
+    const pieces = 7;
+    for (let index = 0; index < pieces; index += 1) {
+      const angle = (Math.PI * 2 * index) / pieces;
+      const speed = 28 + (index % 3) * 18;
+      this.shards.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        w: 2 + (index % 2),
+        h: 2 + (index % 2),
+        life: 0.38,
+        maxLife: 0.38,
+        spin: angle,
+        color: 0xffffff,
+        fall: false,
+      });
+    }
+  }
+
+  private chip(x: number, y: number) {
+    const pieces = 5;
+    for (let index = 0; index < pieces; index += 1) {
+      const side = index - (pieces - 1) / 2;
+      this.shards.push({
+        x,
+        y,
+        vx: side * 28,
+        vy: 36 + (index % 3) * 22,
+        w: 4 + (index % 3) * 2,
+        h: 3 + (index % 2) * 2,
+        life: 0.7,
+        maxLife: 0.7,
+        spin: side,
+        color: index % 2 === 0 ? 0xffc857 : 0xd85a4a,
+        fall: true,
       });
     }
   }
@@ -89,7 +215,7 @@ export class Game extends Phaser.Scene {
       const y = shard.y + shard.vy * dt;
       const gone = life <= 0 || x < -40 || x > width + 40 || y < -40 || y > height + 40;
       if (gone) return [];
-      return [{ ...shard, x, y, life, vy: shard.vy + 420 * dt, spin: shard.spin + dt * 6 }];
+      return [{ ...shard, x, y, life, vy: shard.fall ? shard.vy + 420 * dt : shard.vy, spin: shard.spin + dt * 6 }];
     });
   }
 
@@ -99,26 +225,41 @@ export class Game extends Phaser.Scene {
 
     graphics.clear();
 
-    let nextAim: { cx: number; cy: number; width: number; gameWidth: number; gameHeight: number } | null = null;
+    let nextAim: Aim | null = null;
     snapshot.blocks.forEach((block, index) => {
       const progress = Math.min(1, Math.max(0, block.progress));
       const center = rainCenter(block.lane, block.columns, progress, width, height, top);
       const x = center.x - BLOCK_WIDTH / 2;
       const y = center.y - BLOCK_HEIGHT / 2;
-      const aimed = index === snapshot.aim && snapshot.status === 'play';
+      const aimed = index === snapshot.aim && snapshot.status === 'play' && !block.doomed;
       if (aimed) {
         nextAim = {
           cx: center.x,
           cy: center.y,
           width: BLOCK_WIDTH,
+          height: BLOCK_HEIGHT,
           gameWidth: width,
           gameHeight: height,
         };
       }
-      this.drawBlock(graphics, block, x, y, aimed);
+      rememberBlockBottom(block.id, center.x, center.y + BLOCK_HEIGHT / 2, width, height);
+      const sway = this.shakeOffset(block.id);
+      this.drawBlock(graphics, block, x + sway.x, y + sway.y, aimed);
     });
     this.drawShards(graphics);
     setActiveBlockAim(snapshot.status === 'play' ? nextAim : null);
+  }
+
+  private shakeOffset(id: number): { x: number; y: number } {
+    const shake = this.shakes.get(id);
+    if (!shake || shake.left <= 0) return { x: 0, y: 0 };
+    const elapsed = shake.duration - shake.left;
+    const decay = shake.left / shake.duration;
+    if (!shake.violent) return { x: Math.sin(elapsed * 78) * 6 * decay, y: 0 };
+    return {
+      x: (Math.sin(elapsed * 168) * 18 + Math.sin(elapsed * 97) * 8) * decay,
+      y: Math.sin(elapsed * 141 + 1.2) * 11 * decay,
+    };
   }
 
   private drawShards(graphics: Phaser.GameObjects.Graphics) {
@@ -126,7 +267,7 @@ export class Game extends Phaser.Scene {
       graphics.save();
       graphics.translateCanvas(shard.x, shard.y);
       graphics.rotateCanvas(shard.spin);
-      graphics.fillStyle(shard.color, Math.max(0.45, shard.life));
+      graphics.fillStyle(shard.color, Math.max(0, shard.life / shard.maxLife));
       graphics.fillRect(-shard.w / 2, -shard.h / 2, shard.w, shard.h);
       graphics.restore();
     }

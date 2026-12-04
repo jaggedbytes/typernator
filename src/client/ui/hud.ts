@@ -3,7 +3,8 @@ import type { PlayStore } from '../../shared/play/session';
 export function mountHud(root: HTMLElement, store: PlayStore): void {
   const render = () => {
     const snapshot = store.get();
-    const target = snapshot.blocks[snapshot.aim];
+    const aimed = snapshot.blocks[snapshot.aim];
+    const target = aimed && !aimed.doomed ? aimed : snapshot.blocks.find((block) => !block.doomed);
     const labels = [
       `Level ${snapshot.wave}`,
       `Score ${snapshot.score}`,

@@ -13,6 +13,7 @@ import {
   createSnapshot,
   cycleAim,
   fireWord,
+  HIT_HOLD_SECONDS,
   landLetter,
   landShot,
   setLetterLength,
@@ -24,7 +25,7 @@ import {
 } from './session';
 
 function brick(hp: number, maxHp = hp): Block {
-  return { id: hp, hp, maxHp, speed: 0, progress: 0, lane: 0, columns: 1, fuse: 0 };
+  return { id: hp, hp, maxHp, speed: 0, progress: 0, lane: 0, columns: 1, fuse: 0, hold: 0, inbound: 0, doomed: false };
 }
 
 const blocked = ['ass', 'bitch', 'cunt', 'dick', 'fuck', 'porn', 'sex', 'shit', 'slut'];
@@ -241,6 +242,155 @@ test('letters damage the block one at a time and leave the typed word alone', ()
   const second = landLetter(first, 1);
   assert.equal(second.score, 2);
   assert.equal(second.blocks[0]?.hp, 2);
+});
+
+test('extra missiles from one word stay on that block', () => {
+  const snapshot: PlaySnapshot = {
+    bank: ['planet'],
+    buffer: '',
+    blocks: [
+      { ...brick(2), id: 4, speed: 0.4 },
+      { ...brick(8), id: 8, speed: 0.4 },
+    ],
+    wave: 1,
+    score: 0,
+    lastShot: 'planet',
+    letterLength: 6,
+    keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+  };
+
+  const grazed = landLetter(snapshot, 1, 4);
+  assert.equal(grazed.blocks[0]?.hp, 1);
+  assert.equal(grazed.blocks[0]?.speed, 0.4);
+  assert.equal(grazed.blocks[0]?.hold, HIT_HOLD_SECONDS);
+  assert.equal(grazed.blocks[1]?.hp, 8);
+  assert.equal(grazed.blocks[1]?.speed, 0.4);
+
+  const killed = landLetter(grazed, 1, 4);
+  assert.equal(killed.blocks.length, 1);
+  assert.equal(killed.blocks[0]?.id, 8);
+  assert.equal(killed.blocks[0]?.hp, 8);
+
+  const overkill = landLetter(killed, 1, 4);
+  assert.equal(overkill, killed);
+});
+
+test('an overkill word stays on its block until the last missile, then the next word aims elsewhere', () => {
+  const snapshot: PlaySnapshot = {
+    bank: ['environment', 'cat'],
+    buffer: 'environment',
+    blocks: [
+      { ...brick(1), id: 4, speed: 0.4 },
+      { ...brick(8), id: 8, speed: 0.4 },
+    ],
+    wave: 1,
+    score: 0,
+    lastShot: '',
+    letterLength: 11,
+    keystroke: 'match',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+  };
+
+  const sent = sendWord(snapshot, 'environment', 1);
+  assert.equal(sent.score, 0);
+  assert.equal(sent.blocks[0]?.hp, 1);
+  assert.equal(sent.blocks[0]?.doomed, true);
+  assert.equal(sent.blocks[0]?.inbound, 11);
+  assert.equal(sent.aim, 1);
+  assert.equal(sent.blocks[sent.aim]?.id, 8);
+
+  let current = sent;
+  for (let count = 0; count < 10; count += 1) {
+    current = landLetter(current, 1, 4);
+    assert.equal(current.blocks.some((block) => block.id === 4), true);
+  }
+  assert.equal(current.score, 1);
+  assert.equal(current.blocks.find((block) => block.id === 4)?.hp, 0);
+  assert.equal(current.blocks.find((block) => block.id === 8)?.hp, 8);
+
+  const done = landLetter(current, 1, 4);
+  assert.equal(done.blocks.some((block) => block.id === 4), false);
+  assert.equal(done.blocks[0]?.id, 8);
+  assert.equal(done.score, 1);
+  assert.equal(landLetter(done, 1, 4), done);
+
+  const next = sendWord(sent, 'cat', 1);
+  assert.equal(next.blocks.find((block) => block.id === 8)?.inbound, 3);
+  assert.equal(next.blocks.find((block) => block.id === 4)?.inbound, 11);
+  assert.equal(next.aim, 1);
+});
+
+test('overkilling the last block lines up the next one before it explodes', () => {
+  const snapshot: PlaySnapshot = {
+    bank: ['environment'],
+    buffer: '',
+    blocks: [{ ...brick(1), id: 10, speed: 0.4, progress: 0.2 }],
+    wave: 1,
+    score: 0,
+    lastShot: '',
+    letterLength: 11,
+    keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+  };
+
+  const sent = sendWord(snapshot, 'environment', 1);
+  assert.equal(sent.wave, 2);
+  assert.equal(sent.blocks.length, 2);
+  assert.equal(sent.blocks[0]?.doomed, true);
+  assert.equal(sent.blocks[1]?.id, 20);
+  assert.equal(sent.aim, 1);
+
+  const parked = approach(sent, 1);
+  assert.equal(parked.breaches.length, 0);
+  assert.equal(parked.snapshot.bankHp, 10);
+  assert.equal(parked.snapshot.blocks[0]?.id, 10);
+
+  let current = sent;
+  for (let count = 0; count < 10; count += 1) current = landLetter(current, 1, 10);
+  const done = landLetter(current, 1, 10);
+  assert.equal(done.wave, 2);
+  assert.equal(done.blocks.length, 1);
+  assert.equal(done.blocks[0]?.id, 20);
+});
+
+test('a hit holds the block still, then it falls once the hits stop', () => {
+  const snapshot: PlaySnapshot = {
+    bank: ['cow'],
+    buffer: '',
+    blocks: [{ ...brick(4), id: 4, speed: 0.5, progress: 0.2 }],
+    wave: 1,
+    score: 0,
+    lastShot: 'cow',
+    letterLength: 3,
+    keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+  };
+
+  const hit = landLetter(snapshot, 1, 4);
+  assert.equal(hit.blocks[0]?.progress, 0.2);
+  assert.equal(hit.blocks[0]?.speed, 0.5);
+  assert.equal(hit.blocks[0]?.hold, HIT_HOLD_SECONDS);
+
+  const held = approach(hit, 0.2);
+  assert.equal(held.snapshot.blocks[0]?.progress, 0.2);
+  assert.ok((held.snapshot.blocks[0]?.hold ?? 0) > 0);
+
+  const released = approach(held.snapshot, HIT_HOLD_SECONDS);
+  assert.ok((released.snapshot.blocks[0]?.progress ?? 0) > 0.2);
+  assert.equal(released.snapshot.blocks[0]?.hold, 0);
 });
 
 test('later levels add tougher blocks and smaller ones', () => {
