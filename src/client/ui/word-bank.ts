@@ -1,6 +1,11 @@
 import { HIT_HOLD_SECONDS, pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
 import { lengthForKey, LETTER_LENGTHS } from '../../shared/words/pick-bank';
+import impactSound from '../assets/impact.wav';
+import hardPress from '../assets/keypress-hard.wav';
+import softPress from '../assets/keypress-soft.wav';
+import missileSound from '../assets/missile.wav';
 import { aimBlockBottom, blockBottom, clearShotHalts, emitMissileHit } from './aim';
+import { playSound, primeSound } from './sound';
 
 const LIFT_MS = 168;
 const OUTLINE_MS = 132;
@@ -13,6 +18,11 @@ const LAUNCH_MS = 150;
 const FLIGHT_MS = 516;
 const SLIDE_MS = 300;
 const FLY_MS = 420;
+
+primeSound(softPress);
+primeSound(hardPress);
+primeSound(missileSound);
+primeSound(impactSound);
 
 export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void {
   const health = root.querySelector('.bank-health');
@@ -91,6 +101,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     const target = aimed && !aimed.doomed ? aimed : current.blocks.find((block) => !block.doomed);
     if (!target) return;
     chip.dataset.sent = 'true';
+    playSound(hardPress);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       store.fire(word);
       return;
@@ -101,6 +112,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     store.send(word);
     void animateShot(shot, targetId, (path) => {
       if (flight !== flightToken) return;
+      playSound(impactSound);
       const impact = targetId !== null ? blockBottom(targetId) : null;
       if (impact) emitMissileHit({ ...impact, blockId: targetId, dx: path.dx, dy: path.dy });
       if (targetId !== null) store.landLetter(targetId);
@@ -214,6 +226,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       event.preventDefault();
       store.typeLetter(event.key.toLowerCase());
       if (store.get().keystroke === 'miss') shakeBank(list);
+      if (store.get().keystroke === 'match') playSound(softPress);
     }
   };
 
@@ -502,6 +515,7 @@ function liftOutOfBank(shot: HTMLElement): Promise<void> {
 }
 
 function flyLetter(letter: HTMLElement, blockId: number | null): Promise<ShotPath> {
+  playSound(missileSound);
   const start = letter.getBoundingClientRect();
   const fromX = start.left + start.width / 2;
   const fromY = start.top + start.height / 2;

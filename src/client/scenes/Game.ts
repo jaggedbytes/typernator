@@ -1,8 +1,12 @@
 import * as Phaser from 'phaser';
 import { FUSE_SECONDS, type Block, type PlaySnapshot } from '../../shared/play/session';
+import explodeSound from '../assets/explode.wav';
 import { playStore } from '../session';
 import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
+import { playSound, primeSound } from '../ui/sound';
 import { paintBankHealth } from '../ui/word-bank';
+
+primeSound(explodeSound);
 
 const BLOCK_WIDTH = 96;
 const BLOCK_HEIGHT = 36;
@@ -155,6 +159,7 @@ export class Game extends Phaser.Scene {
   }
 
   private burst(x: number, y: number) {
+    playSound(explodeSound);
     const pieces = 12;
     for (let index = 0; index < pieces; index += 1) {
       const angle = (Math.PI * 2 * index) / pieces;
@@ -190,6 +195,7 @@ export class Game extends Phaser.Scene {
   }
 
   private burstAlong(x: number, y: number, dir: { dx: number; dy: number }) {
+    playSound(explodeSound);
     this.spray(x, y, dir, 12, 220, 1.2, 1.15, (index) => (index % 3 === 0 ? 0xffc857 : 0xff8a70), (index) => ({
       w: 12 + (index % 4) * 7,
       h: 8 + (index % 3) * 5,
