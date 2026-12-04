@@ -185,6 +185,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
         return;
       }
       store.submit();
+      if (store.get().keystroke === 'miss') shakeBank(list);
       return;
     }
     if (event.key === 'Backspace') {
@@ -195,6 +196,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     if (/^[a-zA-Z]$/.test(event.key)) {
       event.preventDefault();
       store.typeLetter(event.key.toLowerCase());
+      if (store.get().keystroke === 'miss') shakeBank(list);
     }
   };
 
@@ -245,6 +247,21 @@ function createShot(chip: HTMLElement): HTMLElement {
   }
   document.body.append(shot);
   return shot;
+}
+
+function shakeBank(list: HTMLElement): void {
+  if (!motionOk()) return;
+  list.animate(
+    [
+      { transform: 'translateX(0)' },
+      { transform: 'translateX(-5px)' },
+      { transform: 'translateX(4px)' },
+      { transform: 'translateX(-3px)' },
+      { transform: 'translateX(2px)' },
+      { transform: 'translateX(0)' },
+    ],
+    { duration: 280, easing: 'ease-in-out' }
+  );
 }
 
 function motionOk(): boolean {
