@@ -5,6 +5,24 @@ export const BANK_SIZE = 5;
 export const MIN_WORD_LENGTH = 3;
 export const MAX_WORD_LENGTH = 12;
 
+const BANK_SIZE_BY_LENGTH: ReadonlyMap<number, number> = new Map([
+  [3, 5],
+  [4, 5],
+  [5, 5],
+  [6, 4],
+  [7, 4],
+  [8, 4],
+  [9, 3],
+  [10, 3],
+  [11, 3],
+  [12, 2],
+]);
+
+/** How many words a letter length shows at once. */
+export function bankSize(length: number): number {
+  return BANK_SIZE_BY_LENGTH.get(length) ?? BANK_SIZE;
+}
+
 type RandomSource = () => number;
 
 export function seedFromDay(date: Date): number {

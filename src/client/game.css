@@ -28,12 +28,18 @@ body {
   margin: 0;
   pointer-events: none;
   font-family: ui-monospace, 'Cascadia Code', monospace;
-  font-size: 28px;
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: #fff6d8;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
   transform: translate(-50%, -50%);
+}
+
+.score-pop.is-total {
+  font-size: 28px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
 }
 
 #hud {
@@ -178,8 +184,9 @@ body {
   border-radius: 999px;
   background: #f4efe4;
   color: #171a22;
-  font: inherit;
-  font-size: 18px;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 20px;
+  font-weight: 700;
   line-height: 1;
   cursor: pointer;
 }

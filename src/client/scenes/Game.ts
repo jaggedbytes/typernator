@@ -10,6 +10,9 @@ primeSound(explodeSound);
 
 const BLOCK_WIDTH = 96;
 const BLOCK_HEIGHT = 36;
+const SCORE_PILL_WIDTH = BLOCK_WIDTH / 3;
+const SCORE_PILL_HEIGHT = 16;
+const SCORE_PILL_GAP = 8;
 const SHAKE_SECONDS = 0.2;
 const OVERKILL_SHAKE_SECONDS = 0.34;
 
@@ -29,6 +32,7 @@ type Shard = {
 
 type SeenBlock = {
   hp: number;
+  scored: number;
   lane: number;
   columns: number;
   progress: number;
@@ -49,7 +53,12 @@ export class Game extends Phaser.Scene {
   private shakes = new Map<number, Shake>();
   private impacts = new Map<number, { dx: number; dy: number }>();
   private breaks = new Map<number, number>();
+  private totals = new Map<number, Phaser.GameObjects.Text>();
+  private hpLabels = new Map<number, Phaser.GameObjects.Text>();
   private prior = playStore.get();
+  private awaitClear = false;
+  private sawDebris = false;
+  private clearSince = 0;
   private unsubscribeHit?: () => void;
 
   constructor() {
@@ -104,6 +113,29 @@ export class Game extends Phaser.Scene {
     this.stepShakes(dt);
     this.stepShards(dt, width, height);
     this.drawBlocks(step.snapshot, width, height, top);
+    this.finishClear(step.snapshot);
+  }
+
+  private finishClear(snapshot: PlaySnapshot) {
+    const boardClear = snapshot.status === 'play' && snapshot.blocks.length === 0 && snapshot.bankHp > 0;
+    if (!boardClear) {
+      this.awaitClear = false;
+      this.sawDebris = false;
+      return;
+    }
+    if (!this.awaitClear) {
+      this.awaitClear = true;
+      this.sawDebris = false;
+      this.clearSince = this.lastTime;
+    }
+    if (this.shards.length > 0) this.sawDebris = true;
+    const waited = this.lastTime - this.clearSince;
+    const debrisDone = this.sawDebris && this.shards.length === 0;
+    const gaveUp = waited > 1600 && this.shards.length === 0;
+    if (!debrisDone && !gaveUp) return;
+    this.awaitClear = false;
+    this.sawDebris = false;
+    playStore.startReady();
   }
 
   private reactToHits(
@@ -123,17 +155,18 @@ export class Game extends Phaser.Scene {
         if (dir) this.burstAlong(center.x, center.y, dir);
         else this.burst(center.x, center.y);
         const points = this.breaks.get(id);
-        if (points !== undefined && points > 0) this.showScore(center.x, center.y, points);
+        if (points !== undefined && points > 0) this.showScore(center.x, center.y, points, true);
         this.breaks.delete(id);
         this.impacts.delete(id);
         continue;
       }
+      if (next.scored > prev.scored) this.showScore(center.x, center.y, next.scored - prev.scored);
       if (next.hp < prev.hp) this.chip(center.x, center.y + BLOCK_HEIGHT / 2, this.impacts.get(id));
     }
     this.seen = new Map(
       snapshot.blocks.map((block) => [
         block.id,
-        { hp: block.hp, lane: block.lane, columns: block.columns, progress: block.progress },
+        { hp: block.hp, scored: block.scored, lane: block.lane, columns: block.columns, progress: block.progress },
       ])
     );
   }
@@ -145,13 +178,14 @@ export class Game extends Phaser.Scene {
     let attributed = false;
     for (const block of prior.blocks) {
       if (next.blocks.some((entry) => entry.id === block.id)) continue;
-      const points = block.scored + (gained > 0 && !attributed ? gained : 0);
-      if (gained > 0) attributed = true;
+      const added = gained > 0 && !attributed ? gained : 0;
+      if (added > 0) attributed = true;
+      const points = block.scored + added;
       if (points > 0) this.breaks.set(block.id, points);
     }
   }
 
-  private showScore(x: number, y: number, points: number) {
+  private showScore(x: number, y: number, points: number, total = false) {
     const canvas = document.querySelector('#game-container canvas');
     const parent = document.getElementById('game-container');
     if (!(canvas instanceof HTMLCanvasElement) || !parent || this.scale.width === 0 || this.scale.height === 0) return;
@@ -159,19 +193,19 @@ export class Game extends Phaser.Scene {
     const host = parent.getBoundingClientRect();
     if (bounds.width === 0 || bounds.height === 0) return;
     const pop = document.createElement('span');
-    pop.className = 'score-pop';
+    pop.className = total ? 'score-pop is-total' : 'score-pop';
     pop.textContent = `+${points}`;
     pop.style.left = `${bounds.left - host.left + (x / this.scale.width) * bounds.width}px`;
     pop.style.top = `${bounds.top - host.top + (y / this.scale.height) * bounds.height}px`;
     parent.append(pop);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const rise = reduce ? 'translate(-50%, -50%)' : 'translate(-50%, calc(-50% - 52px))';
+    const lift = reduce ? 0 : total ? 52 : 22;
     const animation = pop.animate(
       [
         { transform: 'translate(-50%, -50%)', opacity: 1 },
-        { transform: rise, opacity: 0 },
+        { transform: `translate(-50%, calc(-50% - ${lift}px))`, opacity: 0 },
       ],
-      { duration: reduce ? 280 : 760, easing: 'ease-out', fill: 'forwards' }
+      { duration: reduce ? 220 : total ? 760 : 480, easing: 'ease-out', fill: 'forwards' }
     );
     void animation.finished.then(
       () => {
@@ -185,7 +219,8 @@ export class Game extends Phaser.Scene {
 
   private kick(id: number) {
     const block = playStore.get().blocks.find((entry) => entry.id === id);
-    const violent = block !== undefined && block.doomed && block.inbound > block.hp;
+    const queued = block?.volleys.reduce((sum, volley) => sum + volley.damage, 0) ?? 0;
+    const violent = block !== undefined && block.doomed && queued > block.hp;
     const duration = violent ? OVERKILL_SHAKE_SECONDS : SHAKE_SECONDS;
     this.shakes.set(id, { left: duration, duration, violent });
   }
@@ -339,7 +374,19 @@ export class Game extends Phaser.Scene {
       rememberBlockBottom(block.id, center.x, center.y + BLOCK_HEIGHT / 2, width, height);
       const sway = this.shakeOffset(block.id);
       this.drawBlock(graphics, block, x + sway.x, y + sway.y, aimed);
+      this.paintTotal(block, x + sway.x, y + sway.y);
+      this.paintHp(block, x + sway.x, y + sway.y);
     });
+    for (const [id, label] of this.totals) {
+      if (snapshot.blocks.some((block) => block.id === id)) continue;
+      label.destroy();
+      this.totals.delete(id);
+    }
+    for (const [id, label] of this.hpLabels) {
+      if (snapshot.blocks.some((block) => block.id === id)) continue;
+      label.destroy();
+      this.hpLabels.delete(id);
+    }
     this.drawShards(graphics);
     setActiveBlockAim(snapshot.status === 'play' ? nextAim : null);
   }
@@ -386,15 +433,64 @@ export class Game extends Phaser.Scene {
     graphics.fillStyle(0x14171f, 1);
     const remain = block.maxHp === 0 ? 0 : block.hp / block.maxHp;
     graphics.fillRect(x + 6, y + BLOCK_HEIGHT - 9, Math.round((BLOCK_WIDTH - 12) * remain), 4);
+    if (block.scored > 0) this.drawScorePill(graphics, x, y);
+  }
+
+  private drawScorePill(graphics: Phaser.GameObjects.Graphics, x: number, y: number) {
+    const left = x + (BLOCK_WIDTH - SCORE_PILL_WIDTH) / 2;
+    const top = y - SCORE_PILL_GAP - SCORE_PILL_HEIGHT;
+    graphics.lineStyle(1, 0xffffff, 1);
+    graphics.strokeRoundedRect(left, top, SCORE_PILL_WIDTH, SCORE_PILL_HEIGHT, SCORE_PILL_HEIGHT / 2);
+  }
+
+  private paintTotal(block: Block, x: number, y: number) {
+    const current = this.totals.get(block.id);
+    if (block.scored <= 0) {
+      current?.setVisible(false);
+      return;
+    }
+    const label =
+      current ??
+      this.add
+        .text(0, 0, '', {
+          fontFamily: 'ui-monospace, Cascadia Code, monospace',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(2);
+    if (!current) this.totals.set(block.id, label);
+    label.setVisible(true);
+    label.setText(String(block.scored));
+    label.setPosition(x + BLOCK_WIDTH / 2, y - SCORE_PILL_GAP - SCORE_PILL_HEIGHT / 2);
+  }
+
+  private paintHp(block: Block, x: number, y: number) {
+    const current = this.hpLabels.get(block.id);
+    const label =
+      current ??
+      this.add
+        .text(0, 0, '', {
+          fontFamily: 'ui-monospace, Cascadia Code, monospace',
+          fontSize: '18px',
+          fontStyle: 'bold',
+          color: '#14171f',
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(2);
+    if (!current) this.hpLabels.set(block.id, label);
+    label.setText(String(Math.max(0, block.hp)));
+    label.setPosition(x + BLOCK_WIDTH / 2, y + BLOCK_HEIGHT / 2);
   }
 
   private drawCaret(graphics: Phaser.GameObjects.Graphics, x: number, y: number) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const pulse = reduce ? 0 : Math.sin(this.lastTime / 160) * 2;
-    const tipX = x + BLOCK_WIDTH / 2;
-    const tipY = y - 14 + pulse;
+    const tipX = x - 14 + pulse;
+    const tipY = y + BLOCK_HEIGHT / 2;
     graphics.fillStyle(0xfff6d8, 1);
-    graphics.fillTriangle(tipX - 6.4, tipY - 8.8, tipX + 6.4, tipY - 8.8, tipX, tipY);
+    graphics.fillTriangle(tipX - 8.8, tipY - 6.4, tipX - 8.8, tipY + 6.4, tipX, tipY);
   }
 }
 

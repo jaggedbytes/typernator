@@ -2732,3 +2732,8 @@ export function rarityMultiplier(word: string): 1 | 1.5 | 2 | 3 {
 export function wordPoints(word: string): number {
   return Math.round(word.length ** 1.5 * rarityMultiplier(word));
 }
+
+/** Hit points a word removes. Common words remove one per letter. */
+export function wordDamage(word: string): number {
+  return Math.round(word.length * rarityMultiplier(word));
+}

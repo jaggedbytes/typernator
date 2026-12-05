@@ -1,17 +1,18 @@
 import { DICTIONARY } from '../words/dictionary';
 import {
-  BANK_SIZE,
+  bankSize,
   LETTER_LENGTHS,
   MIN_WORD_LENGTH,
   mixSeed,
   pickWordBank,
   randomSeed,
 } from '../words/pick-bank';
-import { wordPoints } from '../words/rarity';
+import { wordDamage, wordPoints } from '../words/rarity';
 
 export type Volley = {
   letters: number;
   points: number;
+  damage: number;
 };
 
 export type Block = {
@@ -65,7 +66,7 @@ const MAX_BLOCKS = 4;
 const BANK_HP = 10;
 export const FUSE_SECONDS = 2.5;
 export const HIT_HOLD_SECONDS = 0.4;
-export const BONUS_SECONDS = 10;
+export const BONUS_SECONDS = 5;
 
 export type ApproachStep = {
   snapshot: PlaySnapshot;
@@ -111,7 +112,7 @@ export function blocksForLevel(level: number): Block[] {
 }
 
 export function createSnapshot(seed: number, wave = 1, score = 0): PlaySnapshot {
-  const bank = pickWordBank(DICTIONARY, mixSeed(seed, MIN_WORD_LENGTH), BANK_SIZE, MIN_WORD_LENGTH);
+  const bank = pickWordBank(DICTIONARY, mixSeed(seed, MIN_WORD_LENGTH), bankSize(MIN_WORD_LENGTH), MIN_WORD_LENGTH);
   return {
     bank,
     buffer: '',
@@ -147,21 +148,34 @@ function freshBank(
 ): { bank: string[]; seen: string[] } {
   const skip = new Set(snapshot.seen);
   for (const word of snapshot.bank) skip.add(word);
-  const bank = pickWordBank(DICTIONARY, salt, BANK_SIZE, length, skip);
+  const bank = pickWordBank(DICTIONARY, salt, bankSize(length), length, skip);
   return { bank, seen: remember(snapshot.seen, [...snapshot.bank, ...bank]) };
 }
 
+function roundWon(snapshot: PlaySnapshot): boolean {
+  return snapshot.blocks.every((block) => block.doomed);
+}
+
+function afterBankUse(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
+  if (snapshot.bank.length > 0) return snapshot;
+  const ended = snapshot.status !== 'play' || roundWon(snapshot) || snapshot.blocks.length === 0;
+  if (ended) return snapshot.letterLength === MIN_WORD_LENGTH ? snapshot : { ...snapshot, letterLength: MIN_WORD_LENGTH };
+  if (snapshot.letterLength === MIN_WORD_LENGTH) {
+    const dealt = freshBank(
+      snapshot,
+      mixSeed(seed, snapshot.wave * 1000 + snapshot.score + snapshot.letterLength)
+    );
+    return { ...snapshot, bank: dealt.bank, seen: dealt.seen };
+  }
+  return setLetterLength(snapshot, MIN_WORD_LENGTH, seed);
+}
+
 export function fireWord(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
-  if (snapshot.status !== 'play' || !snapshot.bank.includes(word)) return snapshot;
+  if (snapshot.status !== 'play' || roundWon(snapshot) || !snapshot.bank.includes(word)) return snapshot;
   const bank = snapshot.bank.filter((entry) => entry !== word);
   const hit = damageAimed(snapshot, word.length, word);
-  if (hit.status === 'bonus') return hit;
-  if (hit.wave !== snapshot.wave || bank.length > 0) return { ...hit, bank };
-  const dealt = freshBank(
-    { ...snapshot, score: hit.score },
-    mixSeed(seed, snapshot.wave * 1000 + hit.score + snapshot.letterLength)
-  );
-  return { ...hit, bank: dealt.bank, seen: dealt.seen };
+  if (hit.status === 'bonus' || hit.wave !== snapshot.wave) return { ...hit, bank };
+  return afterBankUse({ ...hit, bank }, seed);
 }
 
 export function setLetterLength(
@@ -169,7 +183,7 @@ export function setLetterLength(
   length: number,
   seed: number
 ): PlaySnapshot {
-  if (snapshot.status === 'bonus') return snapshot;
+  if (snapshot.status === 'bonus' || roundWon(snapshot)) return snapshot;
   if (!LETTER_LENGTHS.includes(length) || length === snapshot.letterLength) return snapshot;
 
   const dealt = freshBank(snapshot, mixSeed(seed, length + snapshot.seen.length), length);
@@ -197,7 +211,7 @@ export function changeLetterLength(
 }
 
 export function typeLetter(snapshot: PlaySnapshot, letter: string, _seed: number): PlaySnapshot {
-  if (snapshot.status !== 'play' || !/^[a-z]$/.test(letter)) return snapshot;
+  if (snapshot.status !== 'play' || roundWon(snapshot) || !/^[a-z]$/.test(letter)) return snapshot;
   const buffer = snapshot.buffer + letter;
   const canContinue = snapshot.bank.some((word) => word.startsWith(buffer));
   if (!canContinue) return { ...snapshot, keystroke: 'miss' };
@@ -206,7 +220,7 @@ export function typeLetter(snapshot: PlaySnapshot, letter: string, _seed: number
 }
 
 export function submitWord(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
-  if (snapshot.status !== 'play') return snapshot;
+  if (snapshot.status !== 'play' || roundWon(snapshot)) return snapshot;
   if (!snapshot.bank.includes(snapshot.buffer)) {
     if (!snapshot.buffer) return snapshot;
     return { ...snapshot, keystroke: 'miss' };
@@ -215,25 +229,16 @@ export function submitWord(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
 }
 
 export function sendWord(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
-  if (snapshot.status !== 'play' || !snapshot.bank.includes(word)) return snapshot;
+  if (snapshot.status !== 'play' || roundWon(snapshot) || !snapshot.bank.includes(word)) return snapshot;
   const bank = snapshot.bank.filter((entry) => entry !== word);
   if (livingIndex(snapshot) < 0) return snapshot;
-  const dealt =
-    bank.length > 0
-      ? { bank, seen: snapshot.seen }
-      : freshBank(snapshot, mixSeed(seed, snapshot.wave * 1000 + snapshot.score + snapshot.letterLength));
-  const cleared: PlaySnapshot = {
-    ...snapshot,
-    bank: dealt.bank,
-    seen: dealt.seen,
-    buffer: '',
-    keystroke: 'idle',
-  };
-  const reserved = reserveVolley(cleared, word);
-  if (reserved.blocks.length > 0 && reserved.blocks.every((block) => block.doomed)) {
-    return beginBonus(reserved);
-  }
-  return reserved;
+  const reserved = reserveVolley({ ...snapshot, bank, buffer: '', keystroke: 'idle' }, word);
+  return afterBankUse(reserved, seed);
+}
+
+export function startReadyRound(snapshot: PlaySnapshot): PlaySnapshot {
+  if (snapshot.status !== 'play' || snapshot.blocks.length > 0 || snapshot.bankHp <= 0) return snapshot;
+  return beginBonus(snapshot);
 }
 
 export function releaseBonus(snapshot: PlaySnapshot): PlaySnapshot {
@@ -266,13 +271,15 @@ function startNextLevel(snapshot: PlaySnapshot): PlaySnapshot {
   const wave = snapshot.wave + 1;
   const dealt = freshBank(
     snapshot,
-    mixSeed(snapshot.seen.length + snapshot.score + snapshot.wave, snapshot.letterLength)
+    mixSeed(snapshot.seen.length + snapshot.score + snapshot.wave, MIN_WORD_LENGTH),
+    MIN_WORD_LENGTH
   );
   return {
     ...snapshot,
     status: 'play',
     bonus: 0,
     bonusHeld: false,
+    letterLength: MIN_WORD_LENGTH,
     bank: dealt.bank,
     seen: dealt.seen,
     buffer: '',
@@ -296,9 +303,11 @@ function reserveVolley(snapshot: PlaySnapshot, word: string): PlaySnapshot {
   const index = livingIndex(snapshot);
   const target = snapshot.blocks[index];
   if (!target || target.doomed) return snapshot;
+  const damage = wordDamage(word);
   const inbound = target.inbound + letters;
-  const doomed = inbound >= target.hp;
-  const volleys = [...target.volleys, { letters, points: wordPoints(word) }];
+  const queued = target.volleys.reduce((sum, volley) => sum + volley.damage, 0) + damage;
+  const doomed = queued >= target.hp;
+  const volleys = [...target.volleys, { letters, points: wordPoints(word), damage }];
   const blocks = snapshot.blocks.map((block, blockIndex) =>
     blockIndex === index ? { ...block, inbound, volleys, doomed, fuse: doomed ? 0 : block.fuse } : block
   );
@@ -321,9 +330,10 @@ function spendVolley(
   volleys: readonly Volley[],
   hits: number,
   connect: boolean
-): { volleys: Volley[]; gained: number } {
+): { volleys: Volley[]; gained: number; hurt: number } {
   let left = hits;
   let gained = 0;
+  let hurt = 0;
   const next: Volley[] = [];
   for (const volley of volleys) {
     if (left <= 0) {
@@ -332,12 +342,21 @@ function spendVolley(
     }
     const used = Math.min(left, volley.letters);
     left -= used;
-    const pay = connect && volley.points > 0;
-    if (pay) gained += volley.points;
-    const letters = volley.letters - used;
-    if (letters > 0) next.push({ letters, points: pay ? 0 : volley.points });
+    let points = volley.points;
+    let letters = volley.letters;
+    let damage = volley.damage;
+    for (let hit = 0; hit < used; hit += 1) {
+      const share = letters <= 1 ? points : Math.round(points / letters);
+      const blow = letters <= 1 ? damage : Math.round(damage / letters);
+      if (connect) gained += share;
+      hurt += blow;
+      points -= share;
+      damage -= blow;
+      letters -= 1;
+    }
+    if (letters > 0) next.push({ letters, points, damage });
   }
-  return { volleys: next, gained };
+  return { volleys: next, gained, hurt };
 }
 
 function damageBlock(
@@ -354,9 +373,9 @@ function damageBlock(
   const spent =
     target.volleys.length > 0
       ? spendVolley(target.volleys, damage, true)
-      : { volleys: target.volleys, gained: word ? wordPoints(word) : 0 };
+      : { volleys: target.volleys, gained: word ? wordPoints(word) : 0, hurt: word ? wordDamage(word) : damage };
   const inbound = Math.max(0, target.inbound - damage);
-  const hp = target.hp - damage;
+  const hp = target.hp - spent.hurt;
   const score = snapshot.score + spent.gained;
   if (hp > 0 || inbound > 0) {
     const blocks = snapshot.blocks.map((block, blockIndex) =>
@@ -381,24 +400,23 @@ function arrive(snapshot: PlaySnapshot, index: number, lastShot: string): PlaySn
   const target = snapshot.blocks[index];
   if (!target || target.inbound <= 0) return snapshot;
   const inbound = target.inbound - 1;
-  const spent = spendVolley(target.volleys, 1, false);
+  const spent = spendVolley(target.volleys, 1, true);
+  const score = snapshot.score + spent.gained;
   if (inbound > 0) {
     const blocks = snapshot.blocks.map((block, blockIndex) =>
-      blockIndex === index ? { ...block, inbound, volleys: spent.volleys, hold: HIT_HOLD_SECONDS } : block
+      blockIndex === index
+        ? { ...block, inbound, volleys: spent.volleys, scored: block.scored + spent.gained, hold: HIT_HOLD_SECONDS }
+        : block
     );
-    return { ...snapshot, blocks, lastShot };
+    return { ...snapshot, blocks, score, lastShot };
   }
-  return removeBlock(snapshot, index, snapshot.score, lastShot);
+  return removeBlock(snapshot, index, score, lastShot);
 }
 
 function removeBlock(snapshot: PlaySnapshot, index: number, score: number, lastShot: string): PlaySnapshot {
   const aimedId = snapshot.blocks[snapshot.aim]?.id;
   const blocks = snapshot.blocks.filter((_, blockIndex) => blockIndex !== index);
-  if (blocks.length === 0) {
-    const cleared = { ...snapshot, blocks, score, lastShot, aim: 0 };
-    if (snapshot.status === 'bonus') return cleared;
-    return beginBonus(cleared);
-  }
+  if (blocks.length === 0) return { ...snapshot, blocks, score, lastShot, aim: 0 };
   const kept = blocks.findIndex((block) => block.id === aimedId && !block.doomed);
   const living = blocks.findIndex((block) => !block.doomed);
   return {
@@ -540,6 +558,7 @@ export type PlayStore = {
   send: (word: string) => void;
   land: (word: string) => void;
   landLetter: (blockId?: number) => void;
+  startReady: () => void;
   releaseBonus: () => void;
   cycleAim: (direction?: -1 | 1) => void;
   advance: (dt: number) => ApproachStep;
@@ -587,6 +606,9 @@ export function createPlayStore(seed: number, nextSeed: () => number = randomSee
     },
     landLetter(blockId) {
       publish(landLetter(snapshot, currentSeed, blockId));
+    },
+    startReady() {
+      publish(startReadyRound(snapshot));
     },
     releaseBonus() {
       publish(releaseBonus(snapshot));

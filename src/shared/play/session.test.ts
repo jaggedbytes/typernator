@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DICTIONARY } from '../words/dictionary';
 import { EPIC_WORDS, RARE_EXTRAS, UNCOMMON_EXTRAS } from '../words/obscure';
-import { rarityMultiplier, wordPoints } from '../words/rarity';
-import { lengthForKey, LETTER_LENGTHS, MAX_WORD_LENGTH, mixSeed, pickWordBank } from '../words/pick-bank';
+import { rarityMultiplier, wordDamage, wordPoints } from '../words/rarity';
+import { bankSize, lengthForKey, LETTER_LENGTHS, MAX_WORD_LENGTH, mixSeed, pickWordBank } from '../words/pick-bank';
 import {
   approach,
   backspace,
@@ -22,6 +22,7 @@ import {
   landShot,
   releaseBonus,
   setLetterLength,
+  startReadyRound,
   sendWord,
   submitWord,
   typeLetter,
@@ -63,6 +64,10 @@ test('longer words score on a curve and rare words score more', () => {
   assert.equal(rarityMultiplier('cat'), 1);
   assert.equal(rarityMultiplier('intelligence'), 1);
   assert.equal(wordPoints('cat'), 5);
+  assert.equal(wordDamage('cat'), 3);
+  assert.equal(wordDamage('peer'), 6);
+  assert.equal(wordDamage('cite'), 8);
+  assert.equal(wordDamage('quixotic'), 24);
   assert.equal(wordPoints('intelligence'), 42);
   assert.equal(rarityMultiplier('cholesterol'), 1.5);
   assert.equal(wordPoints('cholesterol'), 55);
@@ -214,6 +219,42 @@ test('number keys jump to a letter length, with 1 at 3 and 0 at 12', () => {
   const back = setLetterLength(sixes, lengthForKey('1') ?? 0, seed);
   assert.equal(back.letterLength, 3);
   assert.ok(back.bank.every((word) => !start.bank.includes(word)));
+});
+
+test('a rarer word removes more hit points than its letters', () => {
+  const snapshot: PlaySnapshot = {
+    bank: ['cite', 'peer'],
+    buffer: '',
+    blocks: [brick(6)],
+    wave: 1,
+    score: 0,
+    lastShot: '',
+    letterLength: 4,
+    keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: [],
+  };
+
+  const sent = sendWord(snapshot, 'cite', 1);
+  assert.equal(sent.blocks[0]?.hp, 6);
+  assert.equal(sent.blocks[0]?.inbound, 4);
+  assert.equal(sent.blocks[0]?.doomed, true);
+
+  let current = sent;
+  for (const hp of [4, 2, 0]) {
+    current = landLetter(current, 1, 6);
+    assert.equal(current.blocks[0]?.hp, hp);
+  }
+  assert.equal(landLetter(current, 1, 6).blocks.length, 0);
+
+  const uncommon = sendWord({ ...snapshot, blocks: [brick(5)] }, 'peer', 1);
+  assert.equal(uncommon.blocks[0]?.inbound, 4);
+  assert.equal(uncommon.blocks[0]?.doomed, true);
 });
 
 test('typing a bank word damages the nearest block by its length', () => {
@@ -445,12 +486,15 @@ test('an overkill word stays on its block until the last missile, then the next 
   assert.equal(sent.blocks[sent.aim]?.id, 8);
 
   let current = sent;
+  let previousScore = current.score;
   for (let count = 0; count < 10; count += 1) {
     current = landLetter(current, 1, 4);
     assert.equal(current.blocks.some((block) => block.id === 4), true);
+    assert.ok(current.score > previousScore);
+    previousScore = current.score;
   }
-  assert.equal(current.score, wordPoints('environment'));
-  assert.equal(current.blocks.find((block) => block.id === 4)?.scored, wordPoints('environment'));
+  assert.ok(current.score < wordPoints('environment'));
+  assert.equal(current.blocks.find((block) => block.id === 4)?.scored, current.score);
   assert.equal(current.blocks.find((block) => block.id === 4)?.hp, 0);
   assert.equal(current.blocks.find((block) => block.id === 8)?.hp, 8);
 
@@ -468,7 +512,7 @@ test('an overkill word stays on its block until the last missile, then the next 
 
 test('the next level waits until every block from this one is gone', () => {
   const snapshot: PlaySnapshot = {
-    bank: ['environment'],
+    bank: ['environment', 'sentence'],
     buffer: '',
     blocks: [{ ...brick(1), id: 10, speed: 0.4, progress: 0.2 }],
     wave: 1,
@@ -486,41 +530,40 @@ test('the next level waits until every block from this one is gone', () => {
   };
 
   const sent = sendWord(snapshot, 'environment', 1);
-  assert.equal(sent.status, 'bonus');
-  assert.equal(BONUS_SECONDS, 10);
-  assert.equal(sent.bonus, BONUS_SECONDS);
-  assert.equal(sent.bonusHeld, true);
+  assert.equal(sent.status, 'play');
   assert.equal(sent.wave, 1);
-  assert.deepEqual(sent.bank, []);
   assert.equal(sent.blocks.length, 1);
   assert.equal(sent.blocks[0]?.id, 10);
   assert.equal(sent.blocks[0]?.doomed, true);
+  assert.equal(sent.letterLength, 11);
+  assert.deepEqual(sent.bank, ['sentence']);
+  assert.equal(sent.bank.includes('environment'), false);
   assert.equal(setLetterLength(sent, 4, 1), sent);
   assert.equal(typeLetter(sent, 'c', 1), sent);
   assert.equal(sendWord(sent, 'cat', 1), sent);
 
-  const open = releaseBonus(sent);
-  const held = { ...open, bank: ['cat'] as const };
-  assert.equal(sendWord(held, 'cat', 1), held);
-
-  const parked = approach(open, 1);
-  assert.equal(parked.breaches.length, 0);
-  assert.equal(parked.snapshot.bankHp, 10);
-  assert.equal(parked.snapshot.wave, 1);
-  assert.equal(parked.snapshot.status, 'bonus');
-
-  let current = open;
+  let current = sent;
   for (let count = 0; count < 10; count += 1) {
     current = landLetter(current, 1, 10);
     assert.equal(current.wave, 1);
+    assert.equal(current.status, 'play');
     assert.equal(current.blocks[0]?.id, 10);
   }
   const cleared = landLetter(current, 1, 10);
-  assert.equal(cleared.status, 'bonus');
+  assert.equal(cleared.status, 'play');
   assert.equal(cleared.wave, 1);
   assert.equal(cleared.blocks.length, 0);
+  assert.equal(approach(cleared, 2).snapshot.status, 'play');
 
-  const early = approach(cleared, BONUS_SECONDS - 0.1);
+  const ready = startReadyRound(cleared);
+  assert.equal(ready.status, 'bonus');
+  assert.equal(BONUS_SECONDS, 5);
+  assert.equal(ready.bonus, BONUS_SECONDS);
+  assert.equal(ready.bonusHeld, true);
+  assert.deepEqual(ready.bank, []);
+
+  const open = releaseBonus(ready);
+  const early = approach(open, BONUS_SECONDS - 0.1);
   assert.equal(early.snapshot.status, 'bonus');
   assert.equal(early.snapshot.wave, 1);
   const done = approach(early.snapshot, 0.1);
@@ -529,7 +572,65 @@ test('the next level waits until every block from this one is gone', () => {
   assert.equal(done.snapshot.blocks.length, 1);
   assert.equal(done.snapshot.blocks[0]?.id, 20);
   assert.equal(done.snapshot.blocks[0]?.doomed, false);
-  assert.equal(done.snapshot.bank.length, 5);
+  assert.equal(ready.letterLength, 11);
+  assert.equal(done.snapshot.letterLength, 3);
+  assert.equal(done.snapshot.bank.length, bankSize(3));
+  assert.ok(done.snapshot.bank.every((word) => word.length === 3));
+});
+
+test('only a cleared 3-letter list is replaced, and longer lists show fewer words', () => {
+  const sizes = new Map<number, number>([
+    [3, 5],
+    [4, 5],
+    [5, 5],
+    [6, 4],
+    [7, 4],
+    [8, 4],
+    [9, 3],
+    [10, 3],
+    [11, 3],
+    [12, 2],
+  ]);
+  let sized = createSnapshot(9);
+  for (const length of LETTER_LENGTHS) {
+    if (length !== sized.letterLength) sized = setLetterLength(sized, length, 9);
+    assert.equal(bankSize(length), sizes.get(length));
+    assert.equal(sized.bank.length, sizes.get(length));
+    assert.ok(sized.bank.every((word) => word.length === length));
+  }
+
+  const open: PlaySnapshot = {
+    bank: ['cat', 'dog'],
+    buffer: '',
+    blocks: [brick(40)],
+    wave: 1,
+    score: 0,
+    lastShot: '',
+    letterLength: 3,
+    keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: ['cat', 'dog'],
+  };
+  const refilled = sendWord(sendWord(open, 'cat', 1), 'dog', 1);
+  assert.equal(refilled.bank.length, 5);
+  assert.ok(refilled.bank.every((word) => word.length === 3 && word !== 'cat' && word !== 'dog'));
+  const fired = fireWord(fireWord(open, 'cat', 2), 'dog', 2);
+  assert.equal(fired.bank.length, 5);
+  assert.ok(fired.bank.every((word) => word.length === 3 && word !== 'cat' && word !== 'dog'));
+
+  const fours: PlaySnapshot = { ...open, bank: ['care', 'deal'], letterLength: 4, seen: ['care', 'deal'] };
+  const used = sendWord(sendWord(fours, 'care', 1), 'deal', 1);
+  assert.equal(used.letterLength, 3);
+  assert.equal(used.bank.length, 5);
+  assert.ok(used.bank.every((word) => word.length === 3));
+  const switched = setLetterLength(used, 6, 1);
+  assert.equal(switched.bank.length, 4);
+  assert.ok(switched.bank.every((word) => word.length === 6));
 });
 
 test('a hit holds the block still, then it falls once the hits stop', () => {

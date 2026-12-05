@@ -89,8 +89,8 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const shorter = document.createElement('button');
   shorter.type = 'button';
   shorter.className = 'length-step';
-  shorter.textContent = '↓';
-  shorter.setAttribute('aria-label', 'Shorter words');
+  shorter.textContent = '<';
+  shorter.setAttribute('aria-label', 'Fewer letters');
   shorter.addEventListener('click', () => {
     store.changeLength(-1);
   });
@@ -101,8 +101,8 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const longer = document.createElement('button');
   longer.type = 'button';
   longer.className = 'length-step';
-  longer.textContent = '↑';
-  longer.setAttribute('aria-label', 'Longer words');
+  longer.textContent = '>';
+  longer.setAttribute('aria-label', 'More letters');
   longer.addEventListener('click', () => {
     store.changeLength(1);
   });
@@ -139,6 +139,21 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   let sweeping = false;
   let awaitingLevel = false;
   let readyLeaving = false;
+  let bankGone = false;
+  let sweepGeneration = 0;
+
+  const roundSealed = (snapshot: PlaySnapshot) =>
+    snapshot.status === 'play' && snapshot.bankHp > 0 && snapshot.blocks.every((block) => block.doomed);
+
+  const showCaret = () => {
+    input.classList.remove('is-match', 'is-miss');
+    input.replaceChildren();
+    const caret = document.createElement('span');
+    caret.className = 'word-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    input.append(caret);
+    input.setAttribute('aria-label', 'Type a word');
+  };
 
   const showReady = () => {
     if (list.querySelector('.ready-line')) return;
@@ -171,16 +186,49 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const render = () => {
     const snapshot = store.get();
     paintBankHealth(root, snapshot);
+    if (snapshot.status === 'play' && snapshot.blocks.some((block) => !block.doomed)) {
+      if (bankGone) sweepGeneration += 1;
+      bankGone = false;
+    }
+    if (roundSealed(snapshot)) {
+      shorter.disabled = true;
+      longer.disabled = true;
+      showCaret();
+      if (bankGone || sweeping) return;
+      bankGone = true;
+      awaitingLevel = true;
+      for (const node of list.querySelectorAll('.word-chip')) {
+        if (node instanceof HTMLElement && node.dataset.sent === 'true') node.style.visibility = 'hidden';
+      }
+      if (!motionOk() || list.querySelector('.word-chip') === null) {
+        list.replaceChildren();
+        list.dataset.bank = '';
+        return;
+      }
+      const generation = (sweepGeneration += 1);
+      sweeping = true;
+      void sweepLeft(list).then(
+        () => {
+          sweeping = false;
+          if (generation !== sweepGeneration) return;
+          list.replaceChildren();
+          list.dataset.bank = '';
+          render();
+        },
+        () => {
+          sweeping = false;
+          if (generation !== sweepGeneration) return;
+          list.replaceChildren();
+          list.dataset.bank = '';
+          render();
+        }
+      );
+      return;
+    }
     if (snapshot.status === 'bonus' && snapshot.bonusHeld) {
       shorter.disabled = true;
       longer.disabled = true;
-      input.classList.remove('is-match', 'is-miss');
-      input.replaceChildren();
-      const heldCaret = document.createElement('span');
-      heldCaret.className = 'word-caret';
-      heldCaret.setAttribute('aria-hidden', 'true');
-      input.append(heldCaret);
-      input.setAttribute('aria-label', 'Type a word');
+      showCaret();
       if (sweeping) return;
       awaitingLevel = true;
       if (!motionOk()) {
@@ -264,13 +312,17 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const onKeyDown = (event: KeyboardEvent) => {
     const snapshot = store.get();
     if (snapshot.status === 'over') return;
-    if (snapshot.status === 'bonus') {
+    if (snapshot.status === 'bonus' || roundSealed(snapshot)) {
       if (
         event.key === ' ' ||
         event.key === 'Enter' ||
         event.key === 'Tab' ||
         event.key === 'Backspace' ||
         event.key.startsWith('Arrow') ||
+        event.key === '<' ||
+        event.key === '>' ||
+        event.key === ',' ||
+        event.key === '.' ||
         /^[0-9a-zA-Z]$/.test(event.key)
       ) {
         event.preventDefault();
@@ -293,12 +345,12 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       store.cycleAim(1);
       return;
     }
-    if (event.key === 'ArrowUp') {
+    if (event.key === '>' || event.key === '.') {
       event.preventDefault();
       store.changeLength(1);
       return;
     }
-    if (event.key === 'ArrowDown') {
+    if (event.key === '<' || event.key === ',') {
       event.preventDefault();
       store.changeLength(-1);
       return;
