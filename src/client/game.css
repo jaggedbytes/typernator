@@ -173,6 +173,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 12px;
 }
@@ -196,8 +197,33 @@ body {
   cursor: default;
 }
 
+.shuffle-step {
+  width: auto;
+  padding: 0 14px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.shuffle-count {
+  min-width: 1ch;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffc857;
+  text-align: center;
+}
+
+.super-step {
+  background: #c9a0ff;
+}
+
+.super-count {
+  color: #c9a0ff;
+}
+
 .length-label {
-  min-width: 6.5em;
+  min-width: 8em;
   font-family: ui-monospace, 'Cascadia Code', monospace;
   font-size: 13px;
   letter-spacing: 0.04em;

@@ -1,5 +1,5 @@
 import { BONUS_SECONDS, HIT_HOLD_SECONDS, pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
-import { lengthForKey, LETTER_LENGTHS } from '../../shared/words/pick-bank';
+import { SHUFFLE_LENGTH, SUPER_LENGTH } from '../../shared/words/pick-bank';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import impactSound from '../assets/impact.wav';
 import hardPress from '../assets/keypress-hard.wav';
@@ -90,24 +90,52 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   shorter.type = 'button';
   shorter.className = 'length-step';
   shorter.textContent = '<';
-  shorter.setAttribute('aria-label', 'Fewer letters');
+  shorter.setAttribute('aria-label', 'Back to 3–5 letters');
   shorter.addEventListener('click', () => {
-    store.changeLength(-1);
+    store.leaveShuffle();
   });
 
   const lengthLabel = document.createElement('span');
   lengthLabel.className = 'length-label';
 
-  const longer = document.createElement('button');
-  longer.type = 'button';
-  longer.className = 'length-step';
-  longer.textContent = '>';
-  longer.setAttribute('aria-label', 'More letters');
-  longer.addEventListener('click', () => {
-    store.changeLength(1);
+  const shuffle = document.createElement('button');
+  shuffle.type = 'button';
+  shuffle.className = 'length-step shuffle-step';
+  shuffle.textContent = 'Shuffle';
+  shuffle.setAttribute('aria-label', 'Shuffle');
+  shuffle.addEventListener('click', () => {
+    store.shuffle();
   });
 
-  lengthControl.append(shorter, lengthLabel, longer);
+  const shuffleCount = document.createElement('span');
+  shuffleCount.className = 'shuffle-count';
+
+  const superShuffle = document.createElement('button');
+  superShuffle.type = 'button';
+  superShuffle.className = 'length-step shuffle-step super-step';
+  superShuffle.textContent = 'Super';
+  superShuffle.setAttribute('aria-label', 'Super Shuffle');
+  superShuffle.addEventListener('click', () => {
+    store.superShuffle();
+  });
+
+  const superCount = document.createElement('span');
+  superCount.className = 'shuffle-count super-count';
+
+  const paintControls = (snapshot: PlaySnapshot, locked: boolean) => {
+    const shuffling = snapshot.letterLength === SHUFFLE_LENGTH;
+    const supering = snapshot.letterLength === SUPER_LENGTH;
+    lengthLabel.textContent = supering ? 'Super' : shuffling ? 'Shuffle' : '3–5 letters';
+    shuffleCount.textContent = String(snapshot.shuffles);
+    shuffleCount.setAttribute('aria-label', `${snapshot.shuffles} shuffles`);
+    superCount.textContent = String(snapshot.superShuffles);
+    superCount.setAttribute('aria-label', `${snapshot.superShuffles} super shuffles`);
+    shorter.disabled = locked || (!shuffling && !supering);
+    shuffle.disabled = locked || shuffling || supering || snapshot.shuffles <= 0;
+    superShuffle.disabled = locked || supering || snapshot.superShuffles <= 0;
+  };
+
+  lengthControl.append(shorter, lengthLabel, shuffle, shuffleCount, superShuffle, superCount);
   root.append(health, list, input, lengthControl);
 
   const launch = (chip: HTMLElement, word: string) => {
@@ -115,25 +143,47 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     const current = store.get();
     if (current.status !== 'play') return;
     const aimed = current.blocks[current.aim];
-    const target = aimed && !aimed.doomed ? aimed : current.blocks.find((block) => !block.doomed);
-    if (!target) return;
+    const focused = aimed && !aimed.doomed ? aimed : current.blocks.find((block) => !block.doomed);
+    const targets =
+      current.letterLength === SUPER_LENGTH
+        ? current.blocks.filter((block) => !block.doomed && block.hp > 0)
+        : focused
+          ? [focused]
+          : [];
+    if (targets.length === 0) return;
     chip.dataset.sent = 'true';
     playSound(hardPress);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       store.fire(word);
       return;
     }
-    const shot = createShot(chip);
     const flight = flightToken;
-    const targetId = target.id;
-    store.send(word);
-    void animateShot(shot, targetId, (path) => {
+    const shots = targets.map((target) => ({ targetId: target.id, shot: createShot(chip) }));
+    const strikeFor = (targetId: number) => (path: ShotPath) => {
       if (flight !== flightToken) return;
       playSound(impactSound);
-      const impact = targetId !== null ? blockBottom(targetId) : null;
+      const impact = blockBottom(targetId);
       if (impact) emitMissileHit({ ...impact, blockId: targetId, dx: path.dx, dy: path.dy });
-      if (targetId !== null) store.landLetter(targetId);
-    }).catch(() => undefined);
+      store.landLetter(targetId);
+    };
+    store.send(word);
+    if (shots.length < 2) {
+      const only = shots[0];
+      if (only) void animateShot(only.shot, only.targetId, strikeFor(only.targetId)).catch(() => undefined);
+      return;
+    }
+    const runs: ShotRun[] = [];
+    let finished = 0;
+    const finish = () => {
+      finished += 1;
+      if (finished < shots.length) return;
+      if (runs.length > 0) queueTogether(runs);
+    };
+    for (const { targetId, shot } of shots) {
+      void animateShot(shot, targetId, strikeFor(targetId), (letters) => {
+        runs.push({ letters, blockId: targetId, strike: strikeFor(targetId) });
+      }).then(finish, finish);
+    }
   };
 
   let sweeping = false;
@@ -161,7 +211,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     list.replaceChildren();
     const line = document.createElement('p');
     line.className = 'ready-line';
-    line.textContent = 'Get ready for the next round...';
+    line.textContent = 'Get ready for the next level...';
     list.append(line);
     if (motionOk()) flyFromRight(line, list);
   };
@@ -186,13 +236,12 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const render = () => {
     const snapshot = store.get();
     paintBankHealth(root, snapshot);
+    paintControls(snapshot, snapshot.status !== 'play' || roundSealed(snapshot));
     if (snapshot.status === 'play' && snapshot.blocks.some((block) => !block.doomed)) {
       if (bankGone) sweepGeneration += 1;
       bankGone = false;
     }
     if (roundSealed(snapshot)) {
-      shorter.disabled = true;
-      longer.disabled = true;
       showCaret();
       if (bankGone || sweeping) return;
       bankGone = true;
@@ -226,8 +275,6 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       return;
     }
     if (snapshot.status === 'bonus' && snapshot.bonusHeld) {
-      shorter.disabled = true;
-      longer.disabled = true;
       showCaret();
       if (sweeping) return;
       awaitingLevel = true;
@@ -248,13 +295,6 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       );
       return;
     }
-    const shortest = LETTER_LENGTHS[0] ?? snapshot.letterLength;
-    const longest = LETTER_LENGTHS.at(-1) ?? snapshot.letterLength;
-    lengthLabel.textContent = `${snapshot.letterLength} letters`;
-    const bonus = snapshot.status === 'bonus';
-    shorter.disabled = bonus || snapshot.letterLength <= shortest;
-    longer.disabled = bonus || snapshot.letterLength >= longest;
-
     input.classList.toggle('is-match', snapshot.keystroke === 'match');
     input.classList.toggle('is-miss', snapshot.keystroke === 'miss');
     input.replaceChildren();
@@ -309,6 +349,32 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     else slideBank(list, previous);
   };
 
+  const DOUBLE_TAP_MS = 320;
+  let shuffleTap = 0;
+  let shuffleTimer = 0;
+  const pressShuffle = () => {
+    const snapshot = store.get();
+    if (snapshot.letterLength === SHUFFLE_LENGTH) {
+      store.superShuffle();
+      return;
+    }
+    if (snapshot.letterLength === SUPER_LENGTH) return;
+    const now = performance.now();
+    if (now - shuffleTap < DOUBLE_TAP_MS) {
+      window.clearTimeout(shuffleTimer);
+      shuffleTap = 0;
+      const before = store.get();
+      store.superShuffle();
+      if (store.get() === before) store.shuffle();
+      return;
+    }
+    shuffleTap = now;
+    shuffleTimer = window.setTimeout(() => {
+      shuffleTap = 0;
+      store.shuffle();
+    }, DOUBLE_TAP_MS);
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
     const snapshot = store.get();
     if (snapshot.status === 'over') return;
@@ -347,18 +413,12 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     }
     if (event.key === '>' || event.key === '.') {
       event.preventDefault();
-      store.changeLength(1);
+      pressShuffle();
       return;
     }
     if (event.key === '<' || event.key === ',') {
       event.preventDefault();
-      store.changeLength(-1);
-      return;
-    }
-    const keyedLength = lengthForKey(event.key);
-    if (keyedLength !== undefined) {
-      event.preventDefault();
-      store.setLength(keyedLength);
+      store.leaveShuffle();
       return;
     }
     if (event.key === ' ' || event.key === 'Enter') {
@@ -544,7 +604,8 @@ function slideBank(list: HTMLElement, previous: ReadonlyMap<string, number>): vo
 async function animateShot(
   shot: HTMLElement,
   blockId: number | null,
-  strike: (path: ShotPath) => void
+  strike: (path: ShotPath) => void,
+  keep?: (letters: HTMLElement[]) => void
 ): Promise<void> {
   const released: HTMLElement[] = [];
   let queued = false;
@@ -560,7 +621,8 @@ async function animateShot(
     shot.remove();
     if (letters.length === 0) return;
     await spreadAndSpin(letters);
-    queueLetters(letters, blockId, strike);
+    if (keep) keep(letters);
+    else queueLetters(letters, blockId, strike);
     queued = true;
   } finally {
     shot.remove();
@@ -672,7 +734,13 @@ type PendingLetter = {
   strike: (path: ShotPath) => void;
 };
 
-const pending: PendingLetter[] = [];
+type ShotRun = {
+  letters: readonly HTMLElement[];
+  blockId: number | null;
+  strike: (path: ShotPath) => void;
+};
+
+const pending: PendingLetter[][] = [];
 let draining = false;
 let flightToken = 0;
 
@@ -684,8 +752,37 @@ function cancelShots(): void {
 }
 
 function queueLetters(letters: readonly HTMLElement[], blockId: number | null, strike: (path: ShotPath) => void): void {
-  for (const letter of letters) pending.push({ letter, blockId, strike });
+  for (const letter of letters) pending.push([{ letter, blockId, strike }]);
   void drain();
+}
+
+/** The nth letter of every block launches together, then the next letter follows. */
+function queueTogether(runs: readonly ShotRun[]): void {
+  const count = runs.reduce((max, run) => Math.max(max, run.letters.length), 0);
+  for (let index = 0; index < count; index += 1) {
+    const wave: PendingLetter[] = [];
+    for (const run of runs) {
+      const letter = run.letters[index];
+      if (!letter) continue;
+      wave.push({ letter, blockId: run.blockId, strike: run.strike });
+    }
+    if (wave.length > 0) pending.push(wave);
+  }
+  void drain();
+}
+
+function releaseLetter(next: PendingLetter): void {
+  void fillCircle(next.letter)
+    .then(() => flyLetter(next.letter, next.blockId))
+    .then(
+      (path) => {
+        next.strike(path);
+        next.letter.remove();
+      },
+      () => {
+        next.letter.remove();
+      }
+    );
 }
 
 async function drain(): Promise<void> {
@@ -693,19 +790,9 @@ async function drain(): Promise<void> {
   draining = true;
   try {
     while (pending.length > 0) {
-      const next = pending.shift();
-      if (!next) break;
-      void fillCircle(next.letter)
-        .then(() => flyLetter(next.letter, next.blockId))
-        .then(
-          (path) => {
-            next.strike(path);
-            next.letter.remove();
-          },
-          () => {
-            next.letter.remove();
-          }
-        );
+      const wave = pending.shift();
+      if (!wave) break;
+      for (const next of wave) releaseLetter(next);
       if (pending.length > 0) await wait(LAUNCH_MS);
     }
   } finally {

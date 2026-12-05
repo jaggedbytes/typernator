@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { FUSE_SECONDS, type Block, type PlaySnapshot } from '../../shared/play/session';
+import { SUPER_LENGTH } from '../../shared/words/pick-bank';
 import explodeSound from '../assets/explode.wav';
 import { playStore } from '../session';
 import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
@@ -360,7 +361,8 @@ export class Game extends Phaser.Scene {
       const center = rainCenter(block.lane, block.columns, progress, width, height, top);
       const x = center.x - BLOCK_WIDTH / 2;
       const y = center.y - BLOCK_HEIGHT / 2;
-      const aimed = index === snapshot.aim && snapshot.status === 'play' && !block.doomed;
+      const playing = snapshot.status === 'play' && !block.doomed;
+      const aimed = playing && (snapshot.letterLength === SUPER_LENGTH || index === snapshot.aim);
       if (aimed) {
         nextAim = {
           cx: center.x,

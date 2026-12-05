@@ -4,6 +4,15 @@ import { rarityMultiplier } from './rarity';
 export const BANK_SIZE = 5;
 export const MIN_WORD_LENGTH = 3;
 export const MAX_WORD_LENGTH = 12;
+/** The starting list. Zero is not a word length; it means 3-, 4-, and 5-letter words together. */
+export const MIXED_LENGTH = 0;
+/** A shuffle list. Not a word length. */
+export const SHUFFLE_LENGTH = -1;
+/** A super shuffle list. Words from it hit every block. */
+export const SUPER_LENGTH = -2;
+/** Letters allowed across one shuffle list. */
+export const SHUFFLE_LETTER_BUDGET = 25;
+export const STARTER_LENGTHS: readonly number[] = [3, 4, 5];
 
 const BANK_SIZE_BY_LENGTH: ReadonlyMap<number, number> = new Map([
   [3, 5],
@@ -68,10 +77,22 @@ export function availableLengths(dictionary: readonly string[] = DICTIONARY): nu
 
 export const LETTER_LENGTHS = availableLengths();
 
-/** Keyboard 1 is the shortest bank, then each key adds one letter. 0 is the longest. */
+/** 4- and 5-letter lists are open from level 1. Level 6 unlocks 6, through level 12 unlocking 12. */
+export function maxLetterLength(level: number): number {
+  return Math.min(MAX_WORD_LENGTH, Math.max(5, level));
+}
+
+/** Lengths the shorter and longer controls can land on, longest first in the level cap. */
+export function selectableLengths(level: number): number[] {
+  const cap = maxLetterLength(level);
+  return [MIXED_LENGTH, ...LETTER_LENGTHS.filter((length) => length >= 4 && length <= cap)];
+}
+
+/** Keyboard 1 returns to the mixed list. 2 is 4 letters, then each key adds one. 0 is 12. */
 export function lengthForKey(key: string): number | undefined {
   if (!/^[0-9]$/.test(key)) return undefined;
   const digit = Number(key);
+  if (digit === 1) return MIXED_LENGTH;
   const length = digit === 0 ? MAX_WORD_LENGTH : MIN_WORD_LENGTH + digit - 1;
   return LETTER_LENGTHS.includes(length) ? length : undefined;
 }
@@ -197,6 +218,128 @@ function takeWord(group: string[], random: RandomSource): string | undefined {
   if (group.length === 0) return undefined;
   const index = Math.floor(random() * group.length);
   return group.splice(index, 1)[0];
+}
+
+/**
+ * Five seats that always include a 3-, a 4-, and a 5-letter word.
+ * The spare seats lean across those lengths rather than settling on one.
+ */
+const MIXED_PATTERNS: readonly { weight: number; seats: readonly number[] }[] = [
+  { weight: 4, seats: [3, 3, 4, 4, 5] },
+  { weight: 3, seats: [3, 3, 4, 5, 5] },
+  { weight: 3, seats: [3, 4, 4, 5, 5] },
+  { weight: 2, seats: [3, 3, 3, 4, 5] },
+  { weight: 2, seats: [3, 4, 4, 4, 5] },
+  { weight: 1, seats: [3, 4, 5, 5, 5] },
+];
+
+function chooseMixedSeats(random: RandomSource): readonly number[] {
+  let total = 0;
+  for (const pattern of MIXED_PATTERNS) total += pattern.weight;
+  let roll = random() * total;
+  for (const pattern of MIXED_PATTERNS) {
+    roll -= pattern.weight;
+    if (roll < 0) return pattern.seats;
+  }
+  return MIXED_PATTERNS[0]?.seats ?? STARTER_LENGTHS;
+}
+
+/** The starting list: at most five words, mixing 3, 4, and 5 letters. */
+export function pickMixedBank(
+  dictionary: readonly string[] = DICTIONARY,
+  seed = 1,
+  exclude?: ReadonlySet<string>
+): string[] {
+  const seats = chooseMixedSeats(mulberry32(seed));
+  const counts = new Map<number, number>();
+  for (const length of seats) counts.set(length, (counts.get(length) ?? 0) + 1);
+
+  const skip = new Set(exclude);
+  const bank: string[] = [];
+  const take = (length: number, count: number, salt: number) => {
+    if (count <= 0 || bank.length >= BANK_SIZE) return;
+    const picked = pickWordBank(dictionary, mixSeed(seed, salt), count, length, skip);
+    for (const word of picked) {
+      if (bank.length >= BANK_SIZE || skip.has(word)) continue;
+      bank.push(word);
+      skip.add(word);
+    }
+  };
+
+  for (const length of STARTER_LENGTHS) take(length, counts.get(length) ?? 0, length);
+  let salt = 20;
+  while (bank.length < BANK_SIZE && salt < 40) {
+    const before = bank.length;
+    for (const length of STARTER_LENGTHS) take(length, 1, salt + length);
+    salt += STARTER_LENGTHS.length;
+    if (bank.length === before) break;
+  }
+
+  return bank.sort((left, right) => left.localeCompare(right));
+}
+
+function shuffleInPlace(items: string[], random: RandomSource): void {
+  for (let index = items.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1));
+    const next = items[swap];
+    const current = items[index];
+    if (next === undefined || current === undefined) continue;
+    items[index] = next;
+    items[swap] = current;
+  }
+}
+
+function shufflePools(dictionary: readonly string[], skip: ReadonlySet<string>): { long: string[]; rare: string[] } {
+  const long: string[] = [];
+  const rare: string[] = [];
+  for (const word of dictionary) {
+    if (skip.has(word) || word.length < MIN_WORD_LENGTH || word.length > MAX_WORD_LENGTH) continue;
+    if (word.length > 5) long.push(word);
+    else if (rarityMultiplier(word) >= 2) rare.push(word);
+  }
+  return { long, rare };
+}
+
+/**
+ * Longer words and rare words, at most five, totaling at most 25 letters.
+ * A long word is taken first when one fits, then rare and long words alternate.
+ */
+export function pickShuffleBank(
+  dictionary: readonly string[] = DICTIONARY,
+  seed = 1,
+  exclude?: ReadonlySet<string>
+): string[] {
+  const random = mulberry32(seed);
+  const draw = (skip: ReadonlySet<string>): string[] => {
+    const pools = shufflePools(dictionary, skip);
+    shuffleInPlace(pools.long, random);
+    shuffleInPlace(pools.rare, random);
+    const bank: string[] = [];
+    const used = new Set(skip);
+    let letters = 0;
+    const take = (pool: string[]): boolean => {
+      while (pool.length > 0) {
+        const word = pool.pop();
+        if (!word || used.has(word) || letters + word.length > SHUFFLE_LETTER_BUDGET) continue;
+        bank.push(word);
+        used.add(word);
+        letters += word.length;
+        return true;
+      }
+      return false;
+    };
+    let wantLong = true;
+    while (bank.length < BANK_SIZE) {
+      const took = wantLong ? take(pools.long) || take(pools.rare) : take(pools.rare) || take(pools.long);
+      if (!took) break;
+      wantLong = !wantLong;
+    }
+    return bank;
+  };
+
+  const unseen = draw(new Set(exclude));
+  const bank = unseen.length > 0 ? unseen : draw(new Set());
+  return bank.sort((left, right) => left.localeCompare(right));
 }
 
 export function pickWordBank(

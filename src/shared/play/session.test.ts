@@ -3,7 +3,19 @@ import { test } from 'node:test';
 import { DICTIONARY } from '../words/dictionary';
 import { EPIC_WORDS, RARE_EXTRAS, UNCOMMON_EXTRAS } from '../words/obscure';
 import { rarityMultiplier, wordDamage, wordPoints } from '../words/rarity';
-import { bankSize, lengthForKey, LETTER_LENGTHS, MAX_WORD_LENGTH, mixSeed, pickWordBank } from '../words/pick-bank';
+import {
+  bankSize,
+  LETTER_LENGTHS,
+  MIXED_LENGTH,
+  mixSeed,
+  pickMixedBank,
+  pickShuffleBank,
+  pickWordBank,
+  SHUFFLE_LENGTH,
+  SHUFFLE_LETTER_BUDGET,
+  SUPER_LENGTH,
+  STARTER_LENGTHS,
+} from '../words/pick-bank';
 import {
   approach,
   backspace,
@@ -12,7 +24,6 @@ import {
   pendingBankDamage,
   blockCount,
   blocksForLevel,
-  changeLetterLength,
   createPlayStore,
   createSnapshot,
   cycleAim,
@@ -20,12 +31,14 @@ import {
   HIT_HOLD_SECONDS,
   landLetter,
   landShot,
+  leaveShuffle,
   releaseBonus,
-  setLetterLength,
   startReadyRound,
   sendWord,
   submitWord,
   typeLetter,
+  useShuffle,
+  useSuperShuffle,
   type Block,
   type PlaySnapshot,
 } from './session';
@@ -123,8 +136,8 @@ test('banks favor common words over uncommon, rare, and epic', () => {
 test('a new play rolls a new word bank', () => {
   const firstSeed = 4;
   const secondSeed = 11;
-  const firstBank = pickWordBank(DICTIONARY, mixSeed(firstSeed, 3), 5, 3);
-  const secondBank = pickWordBank(DICTIONARY, mixSeed(secondSeed, 3), 5, 3);
+  const firstBank = pickMixedBank(DICTIONARY, mixSeed(firstSeed, MIXED_LENGTH));
+  const secondBank = pickMixedBank(DICTIONARY, mixSeed(secondSeed, MIXED_LENGTH));
   assert.notDeepEqual(firstBank, secondBank);
 
   const seeds = [firstSeed, secondSeed];
@@ -149,15 +162,23 @@ test('a word is dealt once in a play and a list can be all common words', () => 
   }
   assert.ok(allCommon > 0);
 
-  let snapshot = createSnapshot(5);
+  let snapshot: PlaySnapshot = { ...createSnapshot(5, 4), blocks: [brick(500)] };
   const dealt = new Set(snapshot.bank);
-  for (let step = 0; step < 8; step += 1) {
-    const length = snapshot.letterLength === 3 ? 4 : 3;
-    snapshot = setLetterLength(snapshot, length, 5);
-    for (const word of snapshot.bank) {
+  const remember = (bank: readonly string[]) => {
+    for (const word of bank) {
       assert.equal(dealt.has(word), false, word);
       dealt.add(word);
     }
+  };
+  for (let step = 0; step < 3; step += 1) {
+    for (const word of [...snapshot.bank]) snapshot = sendWord(snapshot, word, 5);
+    assert.equal(snapshot.shuffles, 1, `pass ${step}`);
+    remember(snapshot.bank);
+    snapshot = useShuffle(snapshot, 5);
+    assert.equal(snapshot.shuffles, 0);
+    remember(snapshot.bank);
+    snapshot = leaveShuffle(snapshot, 5);
+    remember(snapshot.bank);
   }
 });
 
@@ -170,55 +191,167 @@ test('a bank is one letter length and defaults to 3', () => {
   assert.ok(fives.every((word) => word.length === 5));
 });
 
-test('left and right step the letter length and stop at the ends', () => {
-  const seed = 7;
-  const start = createSnapshot(seed);
-  assert.equal(start.letterLength, 3);
-  assert.ok(start.bank.every((word) => word.length === 3));
+test('clearing a level earns a shuffle even when the word list remains', () => {
+  const playing: PlaySnapshot = {
+    bank: ['cat', 'dog'],
+    buffer: '',
+    blocks: [brick(3)],
+    wave: 2,
+    score: 0,
+    lastShot: '',
+    letterLength: MIXED_LENGTH,
+    keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: ['cat', 'dog'],
+    shuffles: 0,
+    superShuffles: 0,
+  };
+  const won = sendWord(playing, 'cat', 1);
+  assert.equal(won.blocks[0]?.doomed, true);
+  assert.deepEqual(won.bank, ['dog']);
+  assert.equal(won.shuffles, 1);
+  assert.equal(sendWord(won, 'dog', 1), won);
 
-  const longer = changeLetterLength(start, 1, seed);
-  assert.equal(longer.letterLength, 4);
-  assert.ok(longer.bank.every((word) => word.length === 4));
-  assert.equal(longer.buffer, '');
+  const lastWord: PlaySnapshot = { ...playing, bank: ['cat'], seen: ['cat'] };
+  const both = sendWord(lastWord, 'cat', 1);
+  assert.equal(both.blocks[0]?.doomed, true);
+  assert.equal(both.bank.length, 0);
+  assert.equal(both.shuffles, 2);
 
-  const shorter = changeLetterLength(longer, -1, seed);
-  assert.equal(shorter.letterLength, 3);
-  assert.equal(changeLetterLength(start, -1, seed), start);
-
-  let stepped = start;
-  for (let index = 0; index < LETTER_LENGTHS.length + 2; index += 1) {
-    stepped = changeLetterLength(stepped, 1, seed);
-  }
-  assert.equal(stepped.letterLength, MAX_WORD_LENGTH);
-  assert.equal(LETTER_LENGTHS.at(-1), MAX_WORD_LENGTH);
-  assert.ok(stepped.bank.every((word) => word.length === stepped.letterLength));
+  const rareList: PlaySnapshot = { ...playing, bank: ['planet'], letterLength: SHUFFLE_LENGTH, seen: ['planet'] };
+  const shuffledWin = sendWord(rareList, 'planet', 1);
+  assert.equal(shuffledWin.blocks[0]?.doomed, true);
+  assert.equal(shuffledWin.shuffles, 1);
+  assert.equal(shuffledWin.superShuffles, 1);
 });
 
-test('number keys jump to a letter length, with 1 at 3 and 0 at 12', () => {
-  assert.deepEqual(
-    LETTER_LENGTHS,
-    [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-  );
-  assert.equal(lengthForKey('1'), 3);
-  assert.equal(lengthForKey('2'), 4);
-  assert.equal(lengthForKey('9'), 11);
-  assert.equal(lengthForKey('0'), 12);
-  assert.equal(lengthForKey('a'), undefined);
-
+test('a finished 3–5 list earns a shuffle, and the shuffle list does not', () => {
   const seed = 7;
-  const start = createSnapshot(seed);
-  const twelves = setLetterLength(start, lengthForKey('0') ?? 0, seed);
-  assert.equal(twelves.letterLength, 12);
-  assert.ok(twelves.bank.every((word) => word.length === 12));
+  const start: PlaySnapshot = { ...createSnapshot(seed, 12), blocks: [brick(500)] };
+  assert.equal(start.shuffles, 0);
+  assert.equal(useShuffle(start, seed), start);
+  assert.equal(leaveShuffle(start, seed), start);
 
-  const sixes = setLetterLength(twelves, lengthForKey('4') ?? 0, seed);
-  assert.equal(sixes.letterLength, 6);
-  assert.ok(sixes.bank.every((word) => word.length === 6));
-  assert.equal(setLetterLength(sixes, 13, seed), sixes);
+  let mixed = start;
+  for (const word of [...start.bank]) mixed = sendWord(mixed, word, seed);
+  assert.equal(mixed.shuffles, 1);
+  assert.equal(mixed.letterLength, MIXED_LENGTH);
+  assert.ok(mixed.bank.every((word) => STARTER_LENGTHS.includes(word.length)));
+  assert.ok(mixed.bank.every((word) => !start.bank.includes(word)));
 
-  const back = setLetterLength(sixes, lengthForKey('1') ?? 0, seed);
-  assert.equal(back.letterLength, 3);
-  assert.ok(back.bank.every((word) => !start.bank.includes(word)));
+  const shuffled = useShuffle(mixed, seed);
+  assert.equal(shuffled.shuffles, 0);
+  assert.equal(shuffled.letterLength, SHUFFLE_LENGTH);
+  assert.equal(shuffled.buffer, '');
+  assert.ok(shuffled.bank.length > 0);
+  assert.ok(shuffled.bank.length <= 5);
+  const letters = shuffled.bank.reduce((sum, word) => sum + word.length, 0);
+  assert.ok(letters <= SHUFFLE_LETTER_BUDGET);
+  assert.ok(
+    shuffled.bank.every((word) => word.length > 5 || rarityMultiplier(word) >= 2),
+    shuffled.bank.join(' ')
+  );
+  assert.equal(useShuffle(shuffled, seed), shuffled);
+
+  let finished = shuffled;
+  for (const word of [...shuffled.bank]) finished = sendWord(finished, word, seed);
+  assert.equal(finished.shuffles, 0);
+  assert.equal(finished.superShuffles, 1);
+  assert.equal(finished.letterLength, MIXED_LENGTH);
+  assert.ok(finished.bank.every((word) => STARTER_LENGTHS.includes(word.length)));
+  assert.ok(finished.bank.every((word) => !shuffled.bank.includes(word)));
+});
+
+test('a super shuffle hits every block and is earned by finishing a shuffle list', () => {
+  const board: PlaySnapshot = {
+    bank: ['cat'],
+    buffer: '',
+    blocks: [brick(3), { ...brick(4), id: 8, lane: 1, columns: 2 }],
+    wave: 3,
+    score: 0,
+    lastShot: '',
+    letterLength: SUPER_LENGTH,
+    keystroke: 'idle',
+    aim: 0,
+    status: 'play',
+    bankHp: 10,
+    bankMaxHp: 10,
+    bonus: 0,
+    bonusHeld: false,
+    seen: ['cat'],
+    shuffles: 0,
+    superShuffles: 0,
+  };
+  const hit = fireWord(board, 'cat', 1);
+  assert.equal(hit.blocks.length, 1);
+  assert.equal(hit.blocks[0]?.id, 8);
+  assert.equal(hit.blocks[0]?.hp, 1);
+  assert.equal(hit.score, wordPoints('cat') * 2);
+  assert.equal(hit.superShuffles, 0);
+  assert.equal(hit.shuffles, 0);
+
+  const armed = sendWord({ ...board, bank: ['cat', 'dog'], blocks: [brick(6), { ...brick(6), id: 8, lane: 1, columns: 2 }] }, 'cat', 1);
+  assert.equal(armed.blocks.length, 2);
+  assert.equal(armed.blocks[0]?.inbound, 3);
+  assert.equal(armed.blocks[1]?.inbound, 3);
+  assert.equal(armed.blocks[0]?.doomed, false);
+  assert.equal(armed.blocks[1]?.doomed, false);
+
+  const seed = 4;
+  let mixed: PlaySnapshot = { ...createSnapshot(seed, 8), blocks: [brick(500)] };
+  for (const word of [...mixed.bank]) mixed = sendWord(mixed, word, seed);
+  const shuffled = useShuffle(mixed, seed);
+  let done = shuffled;
+  for (const word of [...shuffled.bank]) done = sendWord(done, word, seed);
+  assert.equal(done.superShuffles, 1);
+  assert.equal(done.letterLength, MIXED_LENGTH);
+  const superList = useSuperShuffle(done, seed);
+  assert.equal(superList.letterLength, SUPER_LENGTH);
+  assert.equal(superList.superShuffles, 0);
+  assert.equal(superList.shuffles, done.shuffles);
+  assert.ok(superList.bank.length > 0);
+  assert.ok(superList.bank.reduce((sum, word) => sum + word.length, 0) <= SHUFFLE_LETTER_BUDGET);
+  assert.ok(superList.bank.every((word) => word.length > 5 || rarityMultiplier(word) >= 2));
+  const back = leaveShuffle(superList, seed);
+  assert.equal(back.letterLength, MIXED_LENGTH);
+  assert.ok(back.bank.every((word) => STARTER_LENGTHS.includes(word.length)));
+  assert.ok(back.bank.every((word) => !superList.bank.includes(word)));
+
+  const fromShuffle = useSuperShuffle({ ...shuffled, superShuffles: 1 }, seed);
+  assert.equal(fromShuffle.letterLength, SUPER_LENGTH);
+  assert.equal(fromShuffle.superShuffles, 0);
+  assert.equal(useSuperShuffle(fromShuffle, seed), fromShuffle);
+});
+
+test('leaving a shuffle deals a new 3–5 list and keeps the charge spent', () => {
+  const seed = 9;
+  let mixed: PlaySnapshot = { ...createSnapshot(seed, 3), blocks: [brick(500)] };
+  const first = [...mixed.bank];
+  for (const word of first) mixed = sendWord(mixed, word, seed);
+  const earned = [...mixed.bank];
+  const shuffled = useShuffle(mixed, seed);
+  const back = leaveShuffle(shuffled, seed);
+  assert.equal(back.shuffles, 0);
+  assert.equal(back.letterLength, MIXED_LENGTH);
+  assert.equal(back.bank.length, 5);
+  assert.ok(back.bank.every((word) => STARTER_LENGTHS.includes(word.length)));
+  for (const word of [...first, ...earned, ...shuffled.bank]) {
+    assert.equal(back.bank.includes(word), false, word);
+  }
+
+  for (let draw = 1; draw <= 30; draw += 1) {
+    const bank = pickShuffleBank(DICTIONARY, draw);
+    const total = bank.reduce((sum, word) => sum + word.length, 0);
+    assert.ok(bank.length > 0 && bank.length <= 5);
+    assert.ok(total <= SHUFFLE_LETTER_BUDGET, `${bank.join(' ')} is ${total} letters`);
+    assert.ok(bank.every((word) => word.length > 5 || rarityMultiplier(word) >= 2));
+    assert.equal(new Set(bank).size, bank.length);
+  }
 });
 
 test('a rarer word removes more hit points than its letters', () => {
@@ -238,6 +371,8 @@ test('a rarer word removes more hit points than its letters', () => {
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const sent = sendWord(snapshot, 'cite', 1);
@@ -274,6 +409,8 @@ test('typing a bank word damages the nearest block by its length', () => {
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const typed = typeLetter(typeLetter(typeLetter(snapshot, 'c', 1), 'a', 1), 't', 1);
@@ -310,6 +447,8 @@ test('a word destroys only the aimed block', () => {
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const fired = fireWord(snapshot, 'planet', 1);
@@ -336,6 +475,8 @@ test('a matching keystroke stays green and a miss leaves the buffer unchanged', 
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const matched = typeLetter(snapshot, 'c', 1);
@@ -369,6 +510,8 @@ test('a sent word frees the next word before its shot lands', () => {
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const sent = sendWord(snapshot, 'cat', 1);
@@ -404,6 +547,8 @@ test('letters damage the block one at a time and leave the typed word alone', ()
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const first = landLetter(snapshot, 1);
@@ -437,6 +582,8 @@ test('extra missiles from one word stay on that block', () => {
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const grazed = landLetter(snapshot, 1, 4);
@@ -475,6 +622,8 @@ test('an overkill word stays on its block until the last missile, then the next 
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const sent = sendWord(snapshot, 'environment', 1);
@@ -527,6 +676,8 @@ test('the next level waits until every block from this one is gone', () => {
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const sent = sendWord(snapshot, 'environment', 1);
@@ -538,7 +689,9 @@ test('the next level waits until every block from this one is gone', () => {
   assert.equal(sent.letterLength, 11);
   assert.deepEqual(sent.bank, ['sentence']);
   assert.equal(sent.bank.includes('environment'), false);
-  assert.equal(setLetterLength(sent, 4, 1), sent);
+  assert.equal(sent.shuffles, 1);
+  const sealed = { ...sent, shuffles: 1 };
+  assert.equal(useShuffle(sealed, 1), sealed);
   assert.equal(typeLetter(sent, 'c', 1), sent);
   assert.equal(sendWord(sent, 'cat', 1), sent);
 
@@ -573,12 +726,14 @@ test('the next level waits until every block from this one is gone', () => {
   assert.equal(done.snapshot.blocks[0]?.id, 20);
   assert.equal(done.snapshot.blocks[0]?.doomed, false);
   assert.equal(ready.letterLength, 11);
-  assert.equal(done.snapshot.letterLength, 3);
-  assert.equal(done.snapshot.bank.length, bankSize(3));
-  assert.ok(done.snapshot.bank.every((word) => word.length === 3));
+  assert.equal(done.snapshot.shuffles, 1);
+  assert.equal(done.snapshot.letterLength, MIXED_LENGTH);
+  assert.equal(done.snapshot.bank.length, 5);
+  assert.ok(done.snapshot.bank.every((word) => STARTER_LENGTHS.includes(word.length)));
+  assert.equal(new Set(done.snapshot.bank.map((word) => word.length)).size, 3);
 });
 
-test('only a cleared 3-letter list is replaced, and longer lists show fewer words', () => {
+test('the mixed list refills, and a spent longer list returns to it', () => {
   const sizes = new Map<number, number>([
     [3, 5],
     [4, 5],
@@ -591,22 +746,22 @@ test('only a cleared 3-letter list is replaced, and longer lists show fewer word
     [11, 3],
     [12, 2],
   ]);
-  let sized = createSnapshot(9);
   for (const length of LETTER_LENGTHS) {
-    if (length !== sized.letterLength) sized = setLetterLength(sized, length, 9);
-    assert.equal(bankSize(length), sizes.get(length));
-    assert.equal(sized.bank.length, sizes.get(length));
-    assert.ok(sized.bank.every((word) => word.length === length));
+    const size = sizes.get(length) ?? 0;
+    assert.equal(bankSize(length), size);
+    const bank = pickWordBank(DICTIONARY, 9, size, length);
+    assert.equal(bank.length, size);
+    assert.ok(bank.every((word) => word.length === length));
   }
 
   const open: PlaySnapshot = {
-    bank: ['cat', 'dog'],
+    bank: ['cat', 'care'],
     buffer: '',
     blocks: [brick(40)],
     wave: 1,
     score: 0,
     lastShot: '',
-    letterLength: 3,
+    letterLength: MIXED_LENGTH,
     keystroke: 'idle',
     aim: 0,
     status: 'play',
@@ -614,23 +769,54 @@ test('only a cleared 3-letter list is replaced, and longer lists show fewer word
     bankMaxHp: 10,
     bonus: 0,
     bonusHeld: false,
-    seen: ['cat', 'dog'],
+    seen: ['cat', 'care'],
+    shuffles: 0,
+    superShuffles: 0,
   };
-  const refilled = sendWord(sendWord(open, 'cat', 1), 'dog', 1);
+  const refilled = sendWord(sendWord(open, 'cat', 1), 'care', 1);
+  assert.equal(refilled.letterLength, MIXED_LENGTH);
+  assert.equal(refilled.shuffles, 1);
   assert.equal(refilled.bank.length, 5);
-  assert.ok(refilled.bank.every((word) => word.length === 3 && word !== 'cat' && word !== 'dog'));
-  const fired = fireWord(fireWord(open, 'cat', 2), 'dog', 2);
+  assert.ok(refilled.bank.every((word) => STARTER_LENGTHS.includes(word.length) && word !== 'cat' && word !== 'care'));
+  assert.equal(new Set(refilled.bank.map((word) => word.length)).size, 3);
+  const fired = fireWord(fireWord(open, 'cat', 2), 'care', 2);
+  assert.equal(fired.letterLength, MIXED_LENGTH);
+  assert.equal(fired.shuffles, 1);
   assert.equal(fired.bank.length, 5);
-  assert.ok(fired.bank.every((word) => word.length === 3 && word !== 'cat' && word !== 'dog'));
+  assert.ok(fired.bank.every((word) => STARTER_LENGTHS.includes(word.length) && word !== 'cat' && word !== 'care'));
 
-  const fours: PlaySnapshot = { ...open, bank: ['care', 'deal'], letterLength: 4, seen: ['care', 'deal'] };
+  const fours: PlaySnapshot = { ...open, bank: ['care', 'deal'], letterLength: 4, wave: 12, seen: ['care', 'deal'] };
   const used = sendWord(sendWord(fours, 'care', 1), 'deal', 1);
-  assert.equal(used.letterLength, 3);
+  assert.equal(used.letterLength, MIXED_LENGTH);
+  assert.equal(used.shuffles, 0);
   assert.equal(used.bank.length, 5);
-  assert.ok(used.bank.every((word) => word.length === 3));
-  const switched = setLetterLength(used, 6, 1);
-  assert.equal(switched.bank.length, 4);
-  assert.ok(switched.bank.every((word) => word.length === 6));
+  assert.ok(used.bank.every((word) => STARTER_LENGTHS.includes(word.length)));
+});
+
+test('the mixed list has enough words to clear a level', () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const bank = pickMixedBank(DICTIONARY, seed);
+    assert.ok(bank.length <= 5);
+    assert.equal(new Set(bank).size, bank.length);
+    assert.deepEqual(
+      [...new Set(bank.map((word) => word.length))].sort((left, right) => left - right),
+      [3, 4, 5]
+    );
+  }
+
+  for (const wave of [1, 2, 4, 8, 12]) {
+    let snapshot = createSnapshot(wave * 3, wave);
+    let shots = 0;
+    while (snapshot.blocks.length > 0 && shots < 80) {
+      const word = snapshot.bank[0];
+      assert.ok(word, `wave ${wave} ran out of words`);
+      const next = fireWord(snapshot, word, wave);
+      assert.notEqual(next, snapshot);
+      snapshot = next;
+      shots += 1;
+    }
+    assert.equal(snapshot.blocks.length, 0, `wave ${wave} still has blocks after ${shots} words`);
+  }
 });
 
 test('a hit holds the block still, then it falls once the hits stop', () => {
@@ -650,6 +836,8 @@ test('a hit holds the block still, then it falls once the hits stop', () => {
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const hit = landLetter(snapshot, 1, 4);
@@ -683,6 +871,8 @@ test('missile hits pause the explosion timer of a block sitting on the bank', ()
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const hit = landLetter(sitting, 1, 4);
@@ -703,10 +893,21 @@ test('missile hits pause the explosion timer of a block sitting on the bank', ()
 });
 
 test('later levels add tougher blocks and smaller ones', () => {
+  const wordsToClear = (hp: number) => Math.ceil(hp / wordDamage('cat'));
   const first = createSnapshot(3);
   assert.equal(blockCount(1), 1);
   assert.equal(first.blocks.length, 1);
   assert.equal(first.blocks[0]?.hp, 4);
+  assert.equal(wordsToClear(4), 2);
+  const secondHp = blocksForLevel(2)[0]?.hp ?? 0;
+  assert.equal(secondHp, 10);
+  assert.equal(wordsToClear(secondHp), 4);
+  let previous = 0;
+  for (let level = 1; level <= 12; level += 1) {
+    const lead = blocksForLevel(level)[0]?.hp ?? 0;
+    assert.ok(lead > previous, `level ${level} has ${lead} hp`);
+    previous = lead;
+  }
   assert.equal(first.aim, 0);
 
   assert.equal(blockCount(3), 2);
@@ -741,6 +942,8 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
     bonus: 0,
     bonusHeld: false,
     seen: [],
+    shuffles: 0,
+    superShuffles: 0,
   };
 
   const aimed = cycleAim(snapshot);
