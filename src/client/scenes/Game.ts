@@ -6,6 +6,7 @@ import { playStore } from '../session';
 import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
 import { playSound, primeSound } from '../ui/sound';
 import { hasStarted } from '../ui/start-screen';
+import { measureReadySeconds, paintVictoryWord } from '../ui/victory-word';
 import { noteBoardExploded, paintBankHealth } from '../ui/word-bank';
 
 primeSound(explodeSound);
@@ -102,11 +103,17 @@ export class Game extends Phaser.Scene {
     if (!hasStarted()) return;
     const dt = Math.min(0.05, (time - previous) / 1000);
     const step = playStore.advance(dt);
+    let snapshot = step.snapshot;
+    if (snapshot.status === 'bonus' && snapshot.lastShot.length > 0) {
+      playStore.tuneBonus(measureReadySeconds(snapshot.lastShot));
+      snapshot = playStore.get();
+    }
     const width = this.scale.width;
     const height = this.scale.height;
     const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 16;
     const bank = document.getElementById('word-bank');
-    if (bank) paintBankHealth(bank, step.snapshot);
+    if (bank) paintBankHealth(bank, snapshot);
+    paintVictoryWord(snapshot);
     const breached = new Set(step.breaches.map((breach) => breach.id));
     for (const breach of step.breaches) {
       const center = rainCenter(breach.lane, breach.columns, 1, width, height, top);
@@ -165,7 +172,6 @@ export class Game extends Phaser.Scene {
         exploded = true;
         continue;
       }
-      if (next.scored > prev.scored) this.showScore(center.x, center.y, next.scored - prev.scored);
       if (next.hp < prev.hp) this.chip(center.x, center.y + BLOCK_HEIGHT / 2, this.impacts.get(id));
     }
     this.seen = new Map(
@@ -180,13 +186,22 @@ export class Game extends Phaser.Scene {
   private noteBreaks(prior: PlaySnapshot, next: PlaySnapshot) {
     if (prior.status === 'over' || next.wave < prior.wave || next.bankHp !== prior.bankHp) return;
     if (prior.status === 'bonus' && next.status === 'play') return;
+    const removed = prior.blocks.filter((block) => !next.blocks.some((entry) => entry.id === block.id));
     const gained = Math.max(0, next.score - prior.score);
-    let attributed = false;
-    for (const block of prior.blocks) {
-      if (next.blocks.some((entry) => entry.id === block.id)) continue;
-      const added = gained > 0 && !attributed ? gained : 0;
-      if (added > 0) attributed = true;
-      const points = block.scored + added;
+    if (removed.length === 0 || gained <= 0) return;
+    if (removed.length === 1) {
+      const block = removed[0];
+      if (block) this.breaks.set(block.id, gained);
+      return;
+    }
+    const carried = removed.reduce((sum, block) => sum + block.scored, 0);
+    const extra = Math.max(0, gained - carried);
+    const base = Math.floor(extra / removed.length);
+    let remainder = extra - base * removed.length;
+    for (const block of removed) {
+      const bonus = remainder > 0 ? 1 : 0;
+      remainder -= bonus;
+      const points = block.scored + base + bonus;
       if (points > 0) this.breaks.set(block.id, points);
     }
   }

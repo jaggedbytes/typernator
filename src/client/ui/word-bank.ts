@@ -94,11 +94,12 @@ export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void
   if (lastShownHp !== null && shownHp < lastShownHp) onHealthLoss?.(shownHp - lastShownHp);
   lastShownHp = shownHp;
   if (snapshot.status === 'bonus') {
-    const elapsed = BONUS_SECONDS - snapshot.bonus;
-    const ratio = Math.min(1, Math.max(0, elapsed / BONUS_SECONDS));
+    const max = snapshot.bonusMax > 0 ? snapshot.bonusMax : BONUS_SECONDS;
+    const elapsed = max - snapshot.bonus;
+    const ratio = Math.min(1, Math.max(0, elapsed / max));
     health.classList.add('is-bonus');
     health.setAttribute('aria-label', 'Next level');
-    health.setAttribute('aria-valuemax', String(BONUS_SECONDS));
+    health.setAttribute('aria-valuemax', String(max));
     health.setAttribute('aria-valuenow', String(Math.max(0, snapshot.bonus)));
     health.style.setProperty('--threat', '0');
     fill.style.width = `${ratio * 100}%`;

@@ -14,6 +14,7 @@ export type Volley = {
   letters: number;
   points: number;
   damage: number;
+  word: string;
 };
 
 export type Block = {
@@ -57,6 +58,8 @@ export type PlaySnapshot = {
   bankMaxHp: number;
   /** Seconds left before the next level. */
   bonus: number;
+  /** Full length of this ready pause. A 3-letter word is 5 seconds. */
+  bonusMax: number;
   /** True until the cleared word bank has finished sweeping away. */
   bonusHeld: boolean;
   /** Words already shown in this play. A word is dealt once. */
@@ -91,6 +94,21 @@ function bankDamage(hp: number | undefined): number {
 export const FUSE_SECONDS = 2.5;
 export const HIT_HOLD_SECONDS = 0.4;
 export const BONUS_SECONDS = 5;
+const SHORTEST_WORD = 3;
+
+/** How long the ready pause lasts so every word crosses at a 3-letter word's speed. */
+export function readySeconds(screenWidth: number, wordWidth: number, letters: number): number {
+  if (screenWidth <= 0 || wordWidth <= 0 || letters < SHORTEST_WORD) return BONUS_SECONDS;
+  const shortest = (wordWidth / letters) * SHORTEST_WORD;
+  return (BONUS_SECONDS * (screenWidth + wordWidth)) / (screenWidth + shortest);
+}
+
+export function tuneBonusDuration(snapshot: PlaySnapshot, seconds: number): PlaySnapshot {
+  if (snapshot.status !== 'bonus' || seconds <= 0) return snapshot;
+  if (Math.abs(snapshot.bonusMax - seconds) < 0.05) return snapshot;
+  const spent = Math.max(0, snapshot.bonusMax - snapshot.bonus);
+  return { ...snapshot, bonusMax: seconds, bonus: Math.max(0, seconds - spent) };
+}
 
 export type ApproachStep = {
   snapshot: PlaySnapshot;
@@ -153,6 +171,7 @@ export function createSnapshot(seed: number, wave = 1, score = 0): PlaySnapshot 
     bankHp: health,
     bankMaxHp: health,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: bank,
     shuffles: 0,
@@ -308,6 +327,7 @@ function beginBonus(snapshot: PlaySnapshot): PlaySnapshot {
     ...snapshot,
     status: 'bonus',
     bonus: BONUS_SECONDS,
+    bonusMax: BONUS_SECONDS,
     bonusHeld: true,
     seen: remember(snapshot.seen, snapshot.bank),
     bank: [],
@@ -336,6 +356,7 @@ function startNextLevel(snapshot: PlaySnapshot): PlaySnapshot {
     ...withLevelBank(snapshot, wave),
     status: 'play',
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     letterLength: MIXED_LENGTH,
     bank: dealt.bank,
@@ -366,7 +387,7 @@ function reserveVolley(snapshot: PlaySnapshot, word: string): PlaySnapshot {
   const inbound = target.inbound + letters;
   const queued = target.volleys.reduce((sum, volley) => sum + volley.damage, 0) + damage;
   const doomed = queued >= target.hp;
-  const volleys = [...target.volleys, { letters, points: wordPoints(word), damage }];
+  const volleys = [...target.volleys, { letters, points: wordPoints(word), damage, word }];
   const blocks = snapshot.blocks.map((block, blockIndex) =>
     blockIndex === index ? { ...block, inbound, volleys, doomed, fuse: doomed ? 0 : block.fuse } : block
   );
@@ -388,7 +409,7 @@ function reserveEveryBlock(snapshot: PlaySnapshot, word: string): PlaySnapshot {
     return {
       ...block,
       inbound: block.inbound + letters,
-      volleys: [...block.volleys, { letters, points, damage }],
+      volleys: [...block.volleys, { letters, points, damage, word }],
       doomed,
       fuse: doomed ? 0 : block.fuse,
     };
@@ -422,10 +443,11 @@ function spendVolley(
   volleys: readonly Volley[],
   hits: number,
   connect: boolean
-): { volleys: Volley[]; gained: number; hurt: number } {
+): { volleys: Volley[]; gained: number; hurt: number; word: string } {
   let left = hits;
   let gained = 0;
   let hurt = 0;
+  let word = '';
   const next: Volley[] = [];
   for (const volley of volleys) {
     if (left <= 0) {
@@ -445,10 +467,11 @@ function spendVolley(
       points -= share;
       damage -= blow;
       letters -= 1;
+      word = volley.word;
     }
-    if (letters > 0) next.push({ letters, points, damage });
+    if (letters > 0) next.push({ letters, points, damage, word: volley.word });
   }
-  return { volleys: next, gained, hurt };
+  return { volleys: next, gained, hurt, word };
 }
 
 function damageBlock(
@@ -465,10 +488,16 @@ function damageBlock(
   const spent =
     target.volleys.length > 0
       ? spendVolley(target.volleys, damage, true)
-      : { volleys: target.volleys, gained: word ? wordPoints(word) : 0, hurt: word ? wordDamage(word) : damage };
+      : {
+          volleys: target.volleys,
+          gained: word ? wordPoints(word) : 0,
+          hurt: word ? wordDamage(word) : damage,
+          word: word ?? '',
+        };
   const inbound = Math.max(0, target.inbound - damage);
   const hp = target.hp - spent.hurt;
-  const score = snapshot.score + spent.gained;
+  const scored = target.scored + spent.gained;
+  const shot = spent.word || lastShot;
   if (hp > 0 || inbound > 0) {
     const blocks = snapshot.blocks.map((block, blockIndex) =>
       blockIndex === index
@@ -477,15 +506,15 @@ function damageBlock(
             hp: Math.max(0, hp),
             inbound,
             volleys: spent.volleys,
-            scored: block.scored + spent.gained,
+            scored,
             doomed: block.doomed || hp <= 0,
             hold: HIT_HOLD_SECONDS,
           }
         : block
     );
-    return { ...snapshot, blocks, score, lastShot };
+    return { ...snapshot, blocks, lastShot: shot };
   }
-  return removeBlock(snapshot, index, score, lastShot);
+  return removeBlock(snapshot, index, snapshot.score + scored, shot);
 }
 
 function arrive(snapshot: PlaySnapshot, index: number, lastShot: string): PlaySnapshot {
@@ -493,16 +522,17 @@ function arrive(snapshot: PlaySnapshot, index: number, lastShot: string): PlaySn
   if (!target || target.inbound <= 0) return snapshot;
   const inbound = target.inbound - 1;
   const spent = spendVolley(target.volleys, 1, true);
-  const score = snapshot.score + spent.gained;
+  const scored = target.scored + spent.gained;
+  const shot = spent.word || lastShot;
   if (inbound > 0) {
     const blocks = snapshot.blocks.map((block, blockIndex) =>
       blockIndex === index
-        ? { ...block, inbound, volleys: spent.volleys, scored: block.scored + spent.gained, hold: HIT_HOLD_SECONDS }
+        ? { ...block, inbound, volleys: spent.volleys, scored, hold: HIT_HOLD_SECONDS }
         : block
     );
-    return { ...snapshot, blocks, score, lastShot };
+    return { ...snapshot, blocks, lastShot: shot };
   }
-  return removeBlock(snapshot, index, score, lastShot);
+  return removeBlock(snapshot, index, snapshot.score + scored, shot);
 }
 
 function removeBlock(snapshot: PlaySnapshot, index: number, score: number, lastShot: string): PlaySnapshot {
@@ -652,6 +682,7 @@ export type PlayStore = {
   landLetter: (blockId?: number) => void;
   startReady: () => void;
   releaseBonus: () => void;
+  tuneBonus: (seconds: number) => void;
   cycleAim: (direction?: -1 | 1) => void;
   advance: (dt: number) => ApproachStep;
   restart: () => void;
@@ -705,6 +736,9 @@ export function createPlayStore(seed: number, nextSeed: () => number = randomSee
     },
     releaseBonus() {
       publish(releaseBonus(snapshot));
+    },
+    tuneBonus(seconds) {
+      publish(tuneBonusDuration(snapshot, seconds));
     },
     cycleAim(direction = 1) {
       publish(cycleAim(snapshot, direction));

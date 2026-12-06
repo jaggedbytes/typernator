@@ -20,6 +20,8 @@ import {
   approach,
   backspace,
   BONUS_SECONDS,
+  readySeconds,
+  tuneBonusDuration,
   FUSE_SECONDS,
   pendingBankDamage,
   blockCount,
@@ -206,6 +208,7 @@ test('clearing a level earns a shuffle even when the word list remains', () => {
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: ['cat', 'dog'],
     shuffles: 0,
@@ -282,6 +285,7 @@ test('a super shuffle hits every block and is earned by finishing a shuffle list
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: ['cat'],
     shuffles: 0,
@@ -291,7 +295,8 @@ test('a super shuffle hits every block and is earned by finishing a shuffle list
   assert.equal(hit.blocks.length, 1);
   assert.equal(hit.blocks[0]?.id, 8);
   assert.equal(hit.blocks[0]?.hp, 1);
-  assert.equal(hit.score, wordPoints('cat') * 2);
+  assert.equal(hit.blocks[0]?.scored, wordPoints('cat'));
+  assert.equal(hit.score, wordPoints('cat'));
   assert.equal(hit.superShuffles, 0);
   assert.equal(hit.shuffles, 0);
 
@@ -369,6 +374,7 @@ test('a rarer word removes more hit points than its letters', () => {
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -407,6 +413,7 @@ test('typing a bank word damages the nearest block by its length', () => {
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -425,7 +432,8 @@ test('typing a bank word damages the nearest block by its length', () => {
 
   const submitted = submitWord(typed, 1);
   assert.equal(submitted.lastShot, 'cat');
-  assert.equal(submitted.score, wordPoints('cat'));
+  assert.equal(submitted.score, 0);
+  assert.equal(submitted.blocks.at(-1)?.scored, wordPoints('cat'));
   assert.equal(submitted.blocks.at(-1)?.hp, 1);
   assert.deepEqual(submitted.bank, ['planet']);
 });
@@ -445,6 +453,7 @@ test('a word destroys only the aimed block', () => {
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -473,6 +482,7 @@ test('a matching keystroke stays green and a miss leaves the buffer unchanged', 
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -508,6 +518,7 @@ test('a sent word frees the next word before its shot lands', () => {
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -525,7 +536,8 @@ test('a sent word frees the next word before its shot lands', () => {
   assert.equal(next.score, 0);
 
   const landed = landShot(next, 'cat', 1);
-  assert.equal(landed.score, wordPoints('cat'));
+  assert.equal(landed.score, 0);
+  assert.equal(landed.blocks[0]?.scored, wordPoints('cat'));
   assert.equal(landed.blocks[0]?.hp, 1);
   assert.equal(landed.buffer, 'cow');
 });
@@ -545,6 +557,7 @@ test('letters damage the block one at a time and leave the typed word alone', ()
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -580,6 +593,7 @@ test('extra missiles from one word stay on that block', () => {
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -620,6 +634,7 @@ test('an overkill word stays on its block until the last missile, then the next 
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -635,15 +650,17 @@ test('an overkill word stays on its block until the last missile, then the next 
   assert.equal(sent.blocks[sent.aim]?.id, 8);
 
   let current = sent;
-  let previousScore = current.score;
+  let previousScored = 0;
   for (let count = 0; count < 10; count += 1) {
     current = landLetter(current, 1, 4);
     assert.equal(current.blocks.some((block) => block.id === 4), true);
-    assert.ok(current.score > previousScore);
-    previousScore = current.score;
+    assert.equal(current.score, 0);
+    const scored = current.blocks.find((block) => block.id === 4)?.scored ?? 0;
+    assert.ok(scored > previousScored);
+    previousScored = scored;
   }
-  assert.ok(current.score < wordPoints('environment'));
-  assert.equal(current.blocks.find((block) => block.id === 4)?.scored, current.score);
+  assert.ok(previousScored < wordPoints('environment'));
+  assert.equal(current.blocks.find((block) => block.id === 4)?.scored, previousScored);
   assert.equal(current.blocks.find((block) => block.id === 4)?.hp, 0);
   assert.equal(current.blocks.find((block) => block.id === 8)?.hp, 8);
 
@@ -651,6 +668,7 @@ test('an overkill word stays on its block until the last missile, then the next 
   assert.equal(done.blocks.some((block) => block.id === 4), false);
   assert.equal(done.blocks[0]?.id, 8);
   assert.equal(done.score, wordPoints('environment'));
+  assert.equal(done.lastShot, 'environment');
   assert.equal(landLetter(done, 1, 4), done);
 
   const next = sendWord(sent, 'cat', 1);
@@ -674,6 +692,7 @@ test('the next level waits until every block from this one is gone', () => {
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -712,6 +731,12 @@ test('the next level waits until every block from this one is gone', () => {
   assert.equal(ready.status, 'bonus');
   assert.equal(BONUS_SECONDS, 5);
   assert.equal(ready.bonus, BONUS_SECONDS);
+  assert.equal(ready.bonusMax, BONUS_SECONDS);
+  assert.equal(readySeconds(900, 300, 3), 5);
+  assert.equal(readySeconds(900, 600, 6), 6.25);
+  const stretched = tuneBonusDuration({ ...ready, bonus: 4.9, bonusMax: 5 }, 6.25);
+  assert.equal(stretched.bonusMax, 6.25);
+  assert.ok(Math.abs(stretched.bonus - 6.15) < 0.001);
   assert.equal(ready.bonusHeld, true);
   assert.deepEqual(ready.bank, []);
 
@@ -770,6 +795,7 @@ test('the mixed list refills, and a spent longer list returns to it', () => {
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: ['cat', 'care'],
     shuffles: 0,
@@ -836,6 +862,7 @@ test('a hit holds the block still, then it falls once the hits stop', () => {
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -871,6 +898,7 @@ test('missile hits pause the explosion timer of a block sitting on the bank', ()
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
@@ -944,6 +972,7 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
     bankHp: 10,
     bankMaxHp: 10,
     bonus: 0,
+    bonusMax: 0,
     bonusHeld: false,
     seen: [],
     shuffles: 0,
