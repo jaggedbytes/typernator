@@ -5,7 +5,7 @@ import explodeSound from '../assets/explode.wav';
 import { playStore } from '../session';
 import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
 import { playSound, primeSound } from '../ui/sound';
-import { paintBankHealth } from '../ui/word-bank';
+import { noteBoardExploded, paintBankHealth } from '../ui/word-bank';
 
 primeSound(explodeSound);
 
@@ -146,6 +146,7 @@ export class Game extends Phaser.Scene {
     height: number,
     top: number
   ) {
+    let exploded = false;
     for (const [id, prev] of this.seen) {
       if (breached.has(id)) continue;
       const next = snapshot.blocks.find((block) => block.id === id);
@@ -159,6 +160,7 @@ export class Game extends Phaser.Scene {
         if (points !== undefined && points > 0) this.showScore(center.x, center.y, points, true);
         this.breaks.delete(id);
         this.impacts.delete(id);
+        exploded = true;
         continue;
       }
       if (next.scored > prev.scored) this.showScore(center.x, center.y, next.scored - prev.scored);
@@ -170,6 +172,7 @@ export class Game extends Phaser.Scene {
         { hp: block.hp, scored: block.scored, lane: block.lane, columns: block.columns, progress: block.progress },
       ])
     );
+    if (exploded && snapshot.blocks.length === 0) noteBoardExploded();
   }
 
   private noteBreaks(prior: PlaySnapshot, next: PlaySnapshot) {

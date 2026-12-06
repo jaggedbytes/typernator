@@ -1,5 +1,5 @@
 import { BONUS_SECONDS, HIT_HOLD_SECONDS, pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
-import { SHUFFLE_LENGTH, SUPER_LENGTH } from '../../shared/words/pick-bank';
+import { MIXED_LENGTH, SHUFFLE_LENGTH, SUPER_LENGTH } from '../../shared/words/pick-bank';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import impactSound from '../assets/impact.wav';
 import hardPress from '../assets/keypress-hard.wav';
@@ -7,6 +7,13 @@ import softPress from '../assets/keypress-soft.wav';
 import missileSound from '../assets/missile.wav';
 import { aimBlockBottom, blockBottom, clearShotHalts, emitMissileHit } from './aim';
 import { playSound, primeSound } from './sound';
+
+let onBoardExploded: (() => void) | null = null;
+
+/** The winning block has burst. A level-clear shuffle can show its +1 now. */
+export function noteBoardExploded(): void {
+  onBoardExploded?.();
+}
 
 const LIFT_MS = 168;
 const OUTLINE_MS = 132;
@@ -86,56 +93,128 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const lengthControl = document.createElement('div');
   lengthControl.className = 'word-bank-length';
 
+  const onBank = (snapshot: PlaySnapshot) => snapshot.letterLength === MIXED_LENGTH;
+
+  const navigateBack = () => {
+    store.leaveShuffle();
+  };
+
+  const navigateNext = () => {
+    const snapshot = store.get();
+    if (snapshot.letterLength === SUPER_LENGTH) return;
+    if (onBank(snapshot) && snapshot.shuffles > 0) {
+      store.shuffle();
+      return;
+    }
+    store.superShuffle();
+  };
+
   const shorter = document.createElement('button');
   shorter.type = 'button';
   shorter.className = 'length-step';
   shorter.textContent = '<';
-  shorter.setAttribute('aria-label', 'Back to 3–5 letters');
-  shorter.addEventListener('click', () => {
-    store.leaveShuffle();
-  });
+  shorter.setAttribute('aria-label', 'Previous');
+  shorter.addEventListener('click', navigateBack);
 
-  const lengthLabel = document.createElement('span');
-  lengthLabel.className = 'length-label';
+  const wordBank = document.createElement('button');
+  wordBank.type = 'button';
+  wordBank.className = 'nav-item';
+  wordBank.addEventListener('click', navigateBack);
 
   const shuffle = document.createElement('button');
   shuffle.type = 'button';
-  shuffle.className = 'length-step shuffle-step';
-  shuffle.textContent = 'Shuffle';
-  shuffle.setAttribute('aria-label', 'Shuffle');
+  shuffle.className = 'nav-item nav-shuffle';
   shuffle.addEventListener('click', () => {
     store.shuffle();
   });
 
-  const shuffleCount = document.createElement('span');
-  shuffleCount.className = 'shuffle-count';
-
   const superShuffle = document.createElement('button');
   superShuffle.type = 'button';
-  superShuffle.className = 'length-step shuffle-step super-step';
-  superShuffle.textContent = 'Super';
-  superShuffle.setAttribute('aria-label', 'Super Shuffle');
+  superShuffle.className = 'nav-item nav-super';
   superShuffle.addEventListener('click', () => {
     store.superShuffle();
   });
 
-  const superCount = document.createElement('span');
-  superCount.className = 'shuffle-count super-count';
+  const longer = document.createElement('button');
+  longer.type = 'button';
+  longer.className = 'length-step';
+  longer.textContent = '>';
+  longer.setAttribute('aria-label', 'Next');
+  longer.addEventListener('click', navigateNext);
+
+  let knownShuffles = store.get().shuffles;
+  let knownSupers = store.get().superShuffles;
+  let knownLength = store.get().letterLength;
+  let levelWon = store.get().blocks.every((block) => block.doomed);
+  let pendingLevelPop = 0;
+
+  const floatCount = (anchor: HTMLElement, delta: number, superCount = false) => {
+    const pop = document.createElement('span');
+    pop.className = superCount ? 'score-pop is-shuffle is-super' : 'score-pop is-shuffle';
+    pop.textContent = delta > 0 ? `+${delta}` : String(delta);
+    const bounds = anchor.getBoundingClientRect();
+    const host = root.getBoundingClientRect();
+    pop.style.left = `${bounds.right - host.left - 14}px`;
+    pop.style.top = `${bounds.top - host.top - 6}px`;
+    root.append(pop);
+    const reduce = !motionOk();
+    const lift = reduce ? 0 : 52;
+    const animation = pop.animate(
+      [
+        { transform: 'translate(-50%, -50%)', opacity: 1 },
+        { transform: `translate(-50%, calc(-50% - ${lift}px))`, opacity: 0 },
+      ],
+      { duration: reduce ? 220 : 760, easing: 'ease-out', fill: 'forwards' }
+    );
+    void animation.finished.then(
+      () => {
+        pop.remove();
+      },
+      () => {
+        pop.remove();
+      }
+    );
+  };
 
   const paintControls = (snapshot: PlaySnapshot, locked: boolean) => {
     const shuffling = snapshot.letterLength === SHUFFLE_LENGTH;
     const supering = snapshot.letterLength === SUPER_LENGTH;
-    lengthLabel.textContent = supering ? 'Super' : shuffling ? 'Shuffle' : '3–5 letters';
-    shuffleCount.textContent = String(snapshot.shuffles);
-    shuffleCount.setAttribute('aria-label', `${snapshot.shuffles} shuffles`);
-    superCount.textContent = String(snapshot.superShuffles);
-    superCount.setAttribute('aria-label', `${snapshot.superShuffles} super shuffles`);
-    shorter.disabled = locked || (!shuffling && !supering);
-    shuffle.disabled = locked || shuffling || supering || snapshot.shuffles <= 0;
-    superShuffle.disabled = locked || supering || snapshot.superShuffles <= 0;
+    const banking = onBank(snapshot);
+    const won = snapshot.blocks.every((block) => block.doomed);
+    const clearedLevel = !levelWon && won && snapshot.status === 'play' && snapshot.bankHp > 0;
+    levelWon = won;
+    let delta = snapshot.shuffles - knownShuffles;
+    knownShuffles = snapshot.shuffles;
+    if (clearedLevel && delta > 0) {
+      pendingLevelPop += 1;
+      delta -= 1;
+    }
+    wordBank.textContent = 'Word Bank';
+    wordBank.classList.toggle('is-selected', banking);
+    wordBank.setAttribute('aria-pressed', String(banking));
+    wordBank.disabled = locked;
+    const shownShuffles = snapshot.shuffles - pendingLevelPop;
+    shuffle.textContent = `Shuffle: ${shownShuffles}`;
+    if (delta !== 0) floatCount(shuffle, delta);
+    const superDelta = snapshot.superShuffles - knownSupers;
+    const finishedShuffleList = knownLength === SHUFFLE_LENGTH && superDelta > 0;
+    knownSupers = snapshot.superShuffles;
+    knownLength = snapshot.letterLength;
+    shuffle.classList.toggle('is-selected', shuffling);
+    shuffle.setAttribute('aria-pressed', String(shuffling));
+    shuffle.disabled = locked || (!shuffling && (shownShuffles <= 0 || !banking));
+    superShuffle.textContent = `Super: ${snapshot.superShuffles}`;
+    if (finishedShuffleList || superDelta < 0) floatCount(superShuffle, superDelta, true);
+    superShuffle.classList.toggle('is-selected', supering);
+    superShuffle.setAttribute('aria-pressed', String(supering));
+    superShuffle.disabled = locked || (!supering && snapshot.superShuffles <= 0);
+    shorter.disabled = locked || banking;
+    const nextSuper = !supering && snapshot.superShuffles > 0 && (shuffling || shownShuffles <= 0);
+    const nextShuffle = banking && shownShuffles > 0;
+    longer.disabled = locked || (!nextShuffle && !nextSuper);
   };
 
-  lengthControl.append(shorter, lengthLabel, shuffle, shuffleCount, superShuffle, superCount);
+  lengthControl.append(shorter, wordBank, shuffle, superShuffle, longer);
   root.append(health, list, input, lengthControl);
 
   const launch = (chip: HTMLElement, word: string) => {
@@ -194,6 +273,15 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
 
   const roundSealed = (snapshot: PlaySnapshot) =>
     snapshot.status === 'play' && snapshot.bankHp > 0 && snapshot.blocks.every((block) => block.doomed);
+
+  onBoardExploded = () => {
+    if (pendingLevelPop <= 0) return;
+    const bonus = pendingLevelPop;
+    pendingLevelPop = 0;
+    const snapshot = store.get();
+    paintControls(snapshot, snapshot.status !== 'play' || roundSealed(snapshot));
+    floatCount(shuffle, bonus);
+  };
 
   const showCaret = () => {
     input.classList.remove('is-match', 'is-miss');
@@ -349,32 +437,6 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     else slideBank(list, previous);
   };
 
-  const DOUBLE_TAP_MS = 320;
-  let shuffleTap = 0;
-  let shuffleTimer = 0;
-  const pressShuffle = () => {
-    const snapshot = store.get();
-    if (snapshot.letterLength === SHUFFLE_LENGTH) {
-      store.superShuffle();
-      return;
-    }
-    if (snapshot.letterLength === SUPER_LENGTH) return;
-    const now = performance.now();
-    if (now - shuffleTap < DOUBLE_TAP_MS) {
-      window.clearTimeout(shuffleTimer);
-      shuffleTap = 0;
-      const before = store.get();
-      store.superShuffle();
-      if (store.get() === before) store.shuffle();
-      return;
-    }
-    shuffleTap = now;
-    shuffleTimer = window.setTimeout(() => {
-      shuffleTap = 0;
-      store.shuffle();
-    }, DOUBLE_TAP_MS);
-  };
-
   const onKeyDown = (event: KeyboardEvent) => {
     const snapshot = store.get();
     if (snapshot.status === 'over') return;
@@ -413,12 +475,12 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     }
     if (event.key === '>' || event.key === '.') {
       event.preventDefault();
-      pressShuffle();
+      navigateNext();
       return;
     }
     if (event.key === '<' || event.key === ',') {
       event.preventDefault();
-      store.leaveShuffle();
+      navigateBack();
       return;
     }
     if (event.key === ' ' || event.key === 'Enter') {
