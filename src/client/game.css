@@ -705,11 +705,20 @@ body {
   align-items: center;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 480ms ease;
 }
 
 .level-preview.is-shown {
-  opacity: 1;
+  animation: preview-pulse 3.2s ease-in-out infinite;
+}
+
+@keyframes preview-pulse {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .level-preview-dot {
@@ -725,8 +734,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .level-preview {
-    transition: none;
+  .level-preview.is-shown {
+    animation: none;
+    opacity: 1;
   }
 }
 

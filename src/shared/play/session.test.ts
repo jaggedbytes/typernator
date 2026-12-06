@@ -23,6 +23,8 @@ import {
   readySeconds,
   tuneBonusDuration,
   FUSE_SECONDS,
+  FORM_SECONDS,
+  FORM_SETTLE_SECONDS,
   pendingBankDamage,
   blockCount,
   blocksForLevel,
@@ -57,6 +59,7 @@ function brick(hp: number, maxHp = hp): Block {
     columns: 1,
     fuse: 0,
     hold: 0,
+    forming: 0,
     inbound: 0,
     volleys: [],
     scored: 0,
@@ -1056,8 +1059,10 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
   assert.equal(hit.snapshot.blocks[0]?.id, 6);
   assert.equal(hit.snapshot.blocks[0]?.hp, 6);
   assert.equal(hit.snapshot.blocks[0]?.progress, 0);
+  assert.ok((hit.snapshot.blocks[0]?.forming ?? 0) > 0);
   assert.equal(hit.snapshot.blocks[1]?.hp, 3);
   assert.equal(hit.snapshot.blocks[1]?.progress, 0);
+  assert.ok((hit.snapshot.blocks[1]?.forming ?? 0) > 0);
   assert.equal(hit.snapshot.bankHp, 1);
   assert.equal(hit.snapshot.status, 'play');
 
@@ -1078,9 +1083,23 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
   assert.equal(returned?.maxHp, lead.maxHp);
   assert.equal(returned?.progress, 0);
   assert.equal(returned?.fuse, 0);
+  assert.ok((returned?.forming ?? 0) > 0);
   const neighbor = spilled.snapshot.blocks[1];
   assert.equal(neighbor?.id, crowd[1]?.id);
   assert.ok((neighbor?.progress ?? 0) > (crowd[1]?.progress ?? 0));
+
+  const held = approach(spilled.snapshot, 0.05);
+  const waiting = held.snapshot.blocks.find((block) => block.id === woundedLead.id);
+  assert.equal(waiting?.hp, 5);
+  assert.equal(waiting?.progress, 0);
+  assert.ok((waiting?.forming ?? 0) < (returned?.forming ?? 0));
+  assert.ok((held.snapshot.blocks[1]?.progress ?? 0) > (neighbor?.progress ?? 0));
+
+  const released = approach(held.snapshot, FORM_SECONDS + FORM_SETTLE_SECONDS);
+  const moving = released.snapshot.blocks.find((block) => block.id === woundedLead.id);
+  assert.equal(moving?.hp, 5);
+  assert.equal(moving?.forming, 0);
+  assert.ok((moving?.progress ?? 0) > 0);
 
   const fresh = createSnapshot(1);
   const leaking = approach(

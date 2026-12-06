@@ -1,5 +1,12 @@
 import * as Phaser from 'phaser';
-import { blocksForLevel, FUSE_SECONDS, type Block, type PlaySnapshot } from '../../shared/play/session';
+import {
+  blocksForLevel,
+  FORM_SECONDS,
+  FORM_SETTLE_SECONDS,
+  FUSE_SECONDS,
+  type Block,
+  type PlaySnapshot,
+} from '../../shared/play/session';
 import { SUPER_LENGTH } from '../../shared/words/pick-bank';
 import explodeSound from '../assets/explode.wav';
 import { playStore } from '../session';
@@ -20,8 +27,8 @@ const SCORE_PILL_GAP = 8;
 const SHAKE_SECONDS = 0.2;
 const OVERKILL_SHAKE_SECONDS = 0.34;
 const DOT_RADIUS = 7;
-const REVEAL_SECONDS = 0.48;
-const SETTLE_SECONDS = 0.12;
+const PULSE_SECONDS = 3.2;
+const PULSE_FLOOR = 0.22;
 
 type Shard = {
   x: number;
@@ -404,7 +411,7 @@ export class Game extends Phaser.Scene {
   private armReveal() {
     if (this.revealUntil > this.lastTime) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const span = reduce ? 0 : (REVEAL_SECONDS + SETTLE_SECONDS) * 1000;
+    const span = reduce ? 0 : (FORM_SECONDS + FORM_SETTLE_SECONDS) * 1000;
     this.revealUntil = this.lastTime + span;
     this.revealArmed = false;
     this.introArmed = false;
@@ -413,8 +420,22 @@ export class Game extends Phaser.Scene {
   private formProgress(snapshot: PlaySnapshot): number {
     if (snapshot.status === 'bonus') return 0;
     if (snapshot.status !== 'play' || this.revealUntil <= this.lastTime) return 1;
-    const elapsed = this.lastTime - (this.revealUntil - (REVEAL_SECONDS + SETTLE_SECONDS) * 1000);
-    return easeOut(Math.min(1, Math.max(0, elapsed / (REVEAL_SECONDS * 1000))));
+    const elapsed = this.lastTime - (this.revealUntil - (FORM_SECONDS + FORM_SETTLE_SECONDS) * 1000);
+    return easeOut(Math.min(1, Math.max(0, elapsed / (FORM_SECONDS * 1000))));
+  }
+
+  private blockForm(block: Block): number {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 1;
+    const elapsed = FORM_SECONDS + FORM_SETTLE_SECONDS - block.forming;
+    if (elapsed >= FORM_SECONDS) return 1;
+    return easeOut(Math.min(1, Math.max(0, elapsed / FORM_SECONDS)));
+  }
+
+  private dotPulse(): number {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 1;
+    const cycle = (this.lastTime % (PULSE_SECONDS * 1000)) / (PULSE_SECONDS * 1000);
+    const wave = 0.5 - 0.5 * Math.cos(cycle * Math.PI * 2);
+    return PULSE_FLOOR + (1 - PULSE_FLOOR) * wave;
   }
 
   private drawBlocks(snapshot: PlaySnapshot, width: number, height: number, top: number) {
@@ -433,7 +454,8 @@ export class Game extends Phaser.Scene {
 
     const preview = snapshot.status === 'bonus';
     const shown = preview ? blocksForLevel(snapshot.wave + 1) : snapshot.blocks;
-    const form = intro ? 0 : this.formProgress(snapshot);
+    const boardForm = intro ? 0 : this.formProgress(snapshot);
+    const pulse = preview || intro ? this.dotPulse() : 1;
     let nextAim: Aim | null = null;
     shown.forEach((block, index) => {
       const progress = Math.min(1, Math.max(0, block.progress));
@@ -442,6 +464,8 @@ export class Game extends Phaser.Scene {
       const y = center.y - BLOCK_HEIGHT / 2;
       const playing = snapshot.status === 'play' && !intro && !block.doomed;
       const aimed = playing && (snapshot.letterLength === SUPER_LENGTH || index === snapshot.aim);
+      const form = block.forming > 0 ? this.blockForm(block) : boardForm;
+      const alpha = block.forming > 0 ? 1 : pulse;
       if (aimed) {
         nextAim = {
           cx: center.x,
@@ -454,10 +478,14 @@ export class Game extends Phaser.Scene {
       }
       rememberBlockBottom(block.id, center.x, center.y + BLOCK_HEIGHT / 2, width, height);
       const sway = this.shakeOffset(block.id);
-      if (form >= 1) this.drawBlock(graphics, block, x + sway.x, y + sway.y, aimed);
-      else this.drawForming(graphics, block, x + sway.x, y + sway.y, form, aimed);
-      this.paintTotal(block, x + sway.x, y + sway.y);
-      this.paintHp(block, x + sway.x, y + sway.y, form);
+      if (form >= 1) {
+        this.drawBlock(graphics, block, x + sway.x, y + sway.y, aimed);
+        this.paintTotal(block, x + sway.x, y + sway.y);
+      } else {
+        this.drawForming(graphics, block, x + sway.x, y + sway.y, form, aimed, alpha);
+        this.totals.get(block.id)?.setVisible(false);
+      }
+      this.paintHp(block, x + sway.x, y + sway.y, form, alpha);
     });
     for (const [id, label] of this.totals) {
       if (shown.some((block) => block.id === id)) continue;
@@ -575,14 +603,15 @@ export class Game extends Phaser.Scene {
     x: number,
     y: number,
     form: number,
-    aimed: boolean
+    aimed: boolean,
+    alpha: number
   ) {
     const cx = x + BLOCK_WIDTH / 2;
     const cy = y + BLOCK_HEIGHT / 2;
     const width = DOT_RADIUS * 2 + (BLOCK_WIDTH - DOT_RADIUS * 2) * form;
     const height = DOT_RADIUS * 2 + (BLOCK_HEIGHT - DOT_RADIUS * 2) * form;
     const fill = mixColor(0xffffff, aimed ? 0xd85a4a : 0xffc857, form);
-    graphics.fillStyle(fill, 1);
+    graphics.fillStyle(fill, alpha);
     graphics.fillRoundedRect(cx - width / 2, cy - height / 2, width, height, DOT_RADIUS * (1 - form));
     if (form <= 0) return;
     const remain = block.maxHp === 0 ? 0 : block.hp / block.maxHp;
@@ -644,7 +673,7 @@ export class Game extends Phaser.Scene {
     label.setPosition(x + BLOCK_WIDTH / 2, y - SCORE_PILL_GAP - SCORE_PILL_HEIGHT / 2);
   }
 
-  private paintHp(block: Block, x: number, y: number, form: number) {
+  private paintHp(block: Block, x: number, y: number, form: number, alpha: number) {
     const current = this.hpLabels.get(block.id);
     const label =
       current ??
@@ -659,6 +688,7 @@ export class Game extends Phaser.Scene {
         .setDepth(2);
     if (!current) this.hpLabels.set(block.id, label);
     label.setVisible(true);
+    label.setAlpha(alpha);
     const cy = y + BLOCK_HEIGHT / 2;
     const under = cy + DOT_RADIUS + 16;
     label.setText(String(Math.max(0, block.hp)));

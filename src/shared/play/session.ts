@@ -27,6 +27,8 @@ export type Block = {
   columns: number;
   fuse: number;
   hold: number;
+  /** Seconds left before a resurfaced block may fall. It stays at the top and draws as a dot until this reaches zero. */
+  forming: number;
   inbound: number;
   volleys: readonly Volley[];
   scored: number;
@@ -107,6 +109,9 @@ function bankDamage(hp: number | undefined): number {
 export const FUSE_SECONDS = 2.5;
 export const HIT_HOLD_SECONDS = 0.4;
 export const BONUS_SECONDS = 5;
+/** How long a resurfaced block grows from a dot into a block before it may fall. */
+export const FORM_SECONDS = 0.48;
+export const FORM_SETTLE_SECONDS = 0.12;
 const SHORTEST_WORD = 3;
 
 /** How long the ready pause lasts so every word crosses at a 3-letter word's speed. */
@@ -158,6 +163,7 @@ export function blocksForLevel(level: number): Block[] {
       columns: count,
       fuse: 0,
       hold: 0,
+      forming: 0,
       inbound: 0,
       volleys: [],
       scored: 0,
@@ -590,9 +596,15 @@ function damageAimed(snapshot: PlaySnapshot, damage: number, lastShot: string): 
   return damageBlock(snapshot, index, damage, lastShot, lastShot);
 }
 
-/** A block that bursts on the bank comes back from the top with the health it had left. */
+/** A block that bursts on the bank comes back from the top as a dot, keeping the health it had left. */
 function resurface(block: Block): Block {
-  return { ...block, progress: 0, fuse: 0, hold: 0 };
+  return { ...block, progress: 0, fuse: 0, hold: 0, forming: FORM_SECONDS + FORM_SETTLE_SECONDS };
+}
+
+function spendForming(block: Block, dt: number): { block: Block; dt: number } {
+  if (block.forming <= 0 || dt <= 0) return { block, dt };
+  const spent = Math.min(block.forming, dt);
+  return { block: { ...block, forming: block.forming - spent }, dt: dt - spent };
 }
 
 export function pendingBankDamage(snapshot: PlaySnapshot): number {
@@ -621,18 +633,25 @@ export function approach(snapshot: PlaySnapshot, dt: number): ApproachStep {
   if (snapshot.status === 'bonus') return approachBonus(snapshot, dt);
   const breaches: Breach[] = [];
   const blocks: Block[] = [];
-  for (const block of snapshot.blocks) {
+  for (const original of snapshot.blocks) {
+    const shaped = spendForming(original, dt);
+    const block = shaped.block;
+    const step = shaped.dt;
+    if (step <= 0) {
+      blocks.push(block);
+      continue;
+    }
     if (block.doomed) {
-      const held = Math.min(Math.max(0, block.hold), dt);
+      const held = Math.min(Math.max(0, block.hold), step);
       const hold = block.hold - held;
-      const progress = Math.min(1, block.progress + block.speed * (dt - held));
+      const progress = Math.min(1, block.progress + block.speed * (step - held));
       blocks.push({ ...block, progress, hold, fuse: 0 });
       continue;
     }
     if (block.fuse > 0) {
-      const held = Math.min(Math.max(0, block.hold), dt);
+      const held = Math.min(Math.max(0, block.hold), step);
       const hold = block.hold - held;
-      const fuse = block.fuse - (dt - held);
+      const fuse = block.fuse - (step - held);
       if (fuse <= 0) {
         breaches.push({ id: block.id, lane: block.lane, columns: block.columns });
         blocks.push(resurface(block));
@@ -641,9 +660,9 @@ export function approach(snapshot: PlaySnapshot, dt: number): ApproachStep {
       blocks.push({ ...block, progress: 1, fuse, hold });
       continue;
     }
-    const held = Math.min(Math.max(0, block.hold), dt);
+    const held = Math.min(Math.max(0, block.hold), step);
     const hold = block.hold - held;
-    const progress = block.progress + block.speed * (dt - held);
+    const progress = block.progress + block.speed * (step - held);
     if (progress < 1) {
       blocks.push({ ...block, progress, hold });
       continue;
