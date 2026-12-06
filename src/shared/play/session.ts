@@ -68,7 +68,26 @@ export type PlaySnapshot = {
 };
 
 const MAX_BLOCKS = 4;
-const BANK_HP = 10;
+const BANK_HP_START = 10;
+const BANK_HP_MAX = 100;
+
+/** Level 1 has 10. Each level adds 10, and the bank never goes past 100. */
+export function bankHealthForLevel(level: number): number {
+  return Math.min(BANK_HP_MAX, BANK_HP_START * Math.max(1, level));
+}
+
+/** Keep damage already taken, then raise the bank to this level's health. */
+function withLevelBank(snapshot: PlaySnapshot, level: number): Pick<PlaySnapshot, 'bankHp' | 'bankMaxHp'> {
+  const bankMaxHp = bankHealthForLevel(level);
+  const missing = Math.max(0, snapshot.bankMaxHp - snapshot.bankHp);
+  return { bankMaxHp, bankHp: Math.max(0, bankMaxHp - missing) };
+}
+
+/** A block that reaches the word bank costs its remaining hp. */
+function bankDamage(hp: number | undefined): number {
+  return Math.max(0, hp ?? 0);
+}
+
 export const FUSE_SECONDS = 2.5;
 export const HIT_HOLD_SECONDS = 0.4;
 export const BONUS_SECONDS = 5;
@@ -119,6 +138,7 @@ export function blocksForLevel(level: number): Block[] {
 
 export function createSnapshot(seed: number, wave = 1, score = 0): PlaySnapshot {
   const bank = pickMixedBank(DICTIONARY, mixSeed(seed, MIXED_LENGTH));
+  const health = bankHealthForLevel(wave);
   return {
     bank,
     buffer: '',
@@ -130,8 +150,8 @@ export function createSnapshot(seed: number, wave = 1, score = 0): PlaySnapshot 
     keystroke: 'idle',
     aim: 0,
     status: 'play',
-    bankHp: BANK_HP,
-    bankMaxHp: BANK_HP,
+    bankHp: health,
+    bankMaxHp: health,
     bonus: 0,
     bonusHeld: false,
     seen: bank,
@@ -313,6 +333,7 @@ function startNextLevel(snapshot: PlaySnapshot): PlaySnapshot {
   );
   return {
     ...snapshot,
+    ...withLevelBank(snapshot, wave),
     status: 'play',
     bonus: 0,
     bonusHeld: false,
@@ -508,7 +529,7 @@ function damageAimed(snapshot: PlaySnapshot, damage: number, lastShot: string): 
 export function pendingBankDamage(snapshot: PlaySnapshot): number {
   return snapshot.blocks.reduce((total, block) => {
     if (block.fuse <= 0) return total;
-    return total + Math.max(1, block.hp);
+    return total + bankDamage(block.hp);
   }, 0);
 }
 
@@ -568,7 +589,7 @@ export function approach(snapshot: PlaySnapshot, dt: number): ApproachStep {
   if (breaches.length === 0) return { snapshot: { ...snapshot, blocks }, breaches };
   const damage = breaches.reduce((total, breach) => {
     const block = snapshot.blocks.find((entry) => entry.id === breach.id);
-    return total + Math.max(1, block?.hp ?? 1);
+    return total + bankDamage(block?.hp);
   }, 0);
   const bankHp = Math.max(0, snapshot.bankHp - damage);
   const status = bankHp === 0 ? 'over' : snapshot.status;

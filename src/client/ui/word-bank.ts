@@ -1,4 +1,11 @@
-import { BONUS_SECONDS, HIT_HOLD_SECONDS, pendingBankDamage, type PlaySnapshot, type PlayStore } from '../../shared/play/session';
+import {
+  bankHealthForLevel,
+  BONUS_SECONDS,
+  HIT_HOLD_SECONDS,
+  pendingBankDamage,
+  type PlaySnapshot,
+  type PlayStore,
+} from '../../shared/play/session';
 import { MIXED_LENGTH, SHUFFLE_LENGTH, SUPER_LENGTH } from '../../shared/words/pick-bank';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import impactSound from '../assets/impact.wav';
@@ -10,10 +17,42 @@ import { playSound, primeSound } from './sound';
 import { hasStarted } from './start-screen';
 
 let onBoardExploded: (() => void) | null = null;
+let onHealthLoss: ((delta: number) => void) | null = null;
+let healthPreview = 0;
+let pendingHealthGain = 0;
+let knownBankMax: number | null = null;
+let knownScore: number | null = null;
+let lastShownHp: number | null = null;
 
-/** The winning block has burst. A level-clear shuffle can show its +1 now. */
+/** The winning block has burst. A level-clear shuffle and bank +10 can show now. */
 export function noteBoardExploded(): void {
   onBoardExploded?.();
+}
+
+function syncHealthPreview(snapshot: PlaySnapshot): void {
+  if (knownBankMax === null || knownScore === null) {
+    knownBankMax = snapshot.bankMaxHp;
+    knownScore = snapshot.score;
+    return;
+  }
+  if (snapshot.score < knownScore || snapshot.bankMaxHp < knownBankMax) {
+    healthPreview = 0;
+    pendingHealthGain = 0;
+    lastShownHp = null;
+    knownBankMax = snapshot.bankMaxHp;
+    knownScore = snapshot.score;
+    return;
+  }
+  const raised = snapshot.bankMaxHp - knownBankMax;
+  if (raised > 0) {
+    let left = raised;
+    const fromPreview = Math.min(left, healthPreview);
+    healthPreview -= fromPreview;
+    left -= fromPreview;
+    pendingHealthGain = Math.max(0, pendingHealthGain - left);
+  }
+  knownBankMax = snapshot.bankMaxHp;
+  knownScore = snapshot.score;
 }
 
 const LIFT_MS = 168;
@@ -37,7 +76,23 @@ export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void
   const health = root.querySelector('.bank-health');
   const fill = root.querySelector('.bank-health-fill');
   const threat = root.querySelector('.bank-health-threat');
-  if (!(health instanceof HTMLElement) || !(fill instanceof HTMLElement) || !(threat instanceof HTMLElement)) return;
+  const value = root.querySelector('.bank-health-value');
+  if (
+    !(health instanceof HTMLElement) ||
+    !(fill instanceof HTMLElement) ||
+    !(threat instanceof HTMLElement) ||
+    !(value instanceof HTMLElement)
+  ) {
+    return;
+  }
+  syncHealthPreview(snapshot);
+  const shownHp = snapshot.bankHp + healthPreview;
+  const shownMax = snapshot.bankMaxHp + healthPreview;
+  const figure = value.querySelector('.bank-health-figure');
+  if (figure instanceof HTMLElement) figure.textContent = String(shownHp);
+  else value.textContent = String(shownHp);
+  if (lastShownHp !== null && shownHp < lastShownHp) onHealthLoss?.(shownHp - lastShownHp);
+  lastShownHp = shownHp;
   if (snapshot.status === 'bonus') {
     const elapsed = BONUS_SECONDS - snapshot.bonus;
     const ratio = Math.min(1, Math.max(0, elapsed / BONUS_SECONDS));
@@ -51,18 +106,18 @@ export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void
     threat.style.opacity = '0';
     return;
   }
-  const max = snapshot.bankMaxHp === 0 ? 1 : snapshot.bankMaxHp;
+  const max = shownMax === 0 ? 1 : shownMax;
   const pending = pendingBankDamage(snapshot);
-  const ratio = Math.max(0, snapshot.bankHp) / max;
-  const loss = Math.min(snapshot.bankHp, pending) / max;
+  const ratio = Math.max(0, shownHp) / max;
+  const loss = Math.min(shownHp, pending) / max;
   const opacity = pending === 0 ? 0 : Math.min(1, pending / max);
   health.classList.remove('is-bonus');
   health.setAttribute('aria-label', 'Word bank health');
-  health.setAttribute('aria-valuemax', String(snapshot.bankMaxHp));
-  health.setAttribute('aria-valuenow', String(snapshot.bankHp));
+  health.setAttribute('aria-valuemax', String(shownMax));
+  health.setAttribute('aria-valuenow', String(shownHp));
   health.style.setProperty('--threat', opacity.toFixed(3));
   fill.style.width = `${Math.round(ratio * 100)}%`;
-  fill.style.background = ratio > 0.5 ? '#3ddc84' : ratio > 0.25 ? '#ffc857' : '#ff4d4d';
+  fill.style.background = ratio > 0.5 ? '#1a7f45' : ratio > 0.25 ? '#ffc857' : '#ff4d4d';
   threat.style.left = `${Math.max(0, ratio - loss) * 100}%`;
   threat.style.width = `${loss * 100}%`;
   threat.style.opacity = opacity.toFixed(3);
@@ -80,7 +135,13 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   healthFill.className = 'bank-health-fill';
   const healthThreat = document.createElement('span');
   healthThreat.className = 'bank-health-threat';
-  health.append(healthFill, healthThreat);
+  const healthValue = document.createElement('span');
+  healthValue.className = 'bank-health-value';
+  const healthFigure = document.createElement('span');
+  healthFigure.className = 'bank-health-figure';
+  healthFigure.textContent = String(store.get().bankHp);
+  healthValue.append(healthFigure);
+  health.append(healthFill, healthThreat, healthValue);
 
   const list = document.createElement('div');
   list.className = 'word-bank-list';
@@ -190,6 +251,10 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       pendingLevelPop += 1;
       delta -= 1;
     }
+    if (clearedLevel) {
+      const gain = bankHealthForLevel(snapshot.wave + 1) - snapshot.bankMaxHp;
+      if (gain > 0) pendingHealthGain = gain;
+    }
     wordBank.textContent = 'Word Bank';
     wordBank.classList.toggle('is-selected', banking);
     wordBank.setAttribute('aria-pressed', String(banking));
@@ -275,13 +340,57 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const roundSealed = (snapshot: PlaySnapshot) =>
     snapshot.status === 'play' && snapshot.bankHp > 0 && snapshot.blocks.every((block) => block.doomed);
 
+  const floatHealth = (delta: number, side: 'left' | 'right') => {
+    const host = document.getElementById('app') ?? root;
+    const pop = document.createElement('span');
+    pop.className = delta > 0 ? 'score-pop is-total is-gain' : 'score-pop is-total is-loss';
+    pop.textContent = delta > 0 ? `+${delta}` : String(delta);
+    const figure = health.querySelector('.bank-health-figure');
+    const bounds = figure instanceof HTMLElement ? figure.getBoundingClientRect() : health.getBoundingClientRect();
+    const parent = host.getBoundingClientRect();
+    const gap = 14;
+    pop.style.left = `${(side === 'right' ? bounds.right + gap : bounds.left - gap) - parent.left}px`;
+    pop.style.top = `${bounds.top - parent.top + bounds.height / 2}px`;
+    host.append(pop);
+    const reduce = !motionOk();
+    const lift = reduce ? 0 : 52;
+    const shift = side === 'right' ? '0' : '-100%';
+    const animation = pop.animate(
+      [
+        { transform: `translate(${shift}, -50%)`, opacity: 1 },
+        { transform: `translate(${shift}, calc(-50% - ${lift}px))`, opacity: 0 },
+      ],
+      { duration: reduce ? 220 : 760, easing: 'ease-out', fill: 'forwards' }
+    );
+    void animation.finished.then(
+      () => {
+        pop.remove();
+      },
+      () => {
+        pop.remove();
+      }
+    );
+  };
+
   onBoardExploded = () => {
-    if (pendingLevelPop <= 0) return;
-    const bonus = pendingLevelPop;
-    pendingLevelPop = 0;
     const snapshot = store.get();
-    paintControls(snapshot, snapshot.status !== 'play' || roundSealed(snapshot));
-    floatCount(shuffle, bonus);
+    if (pendingLevelPop > 0) {
+      const bonus = pendingLevelPop;
+      pendingLevelPop = 0;
+      paintControls(snapshot, snapshot.status !== 'play' || roundSealed(snapshot));
+      floatCount(shuffle, bonus);
+    }
+    if (pendingHealthGain > 0) {
+      const bonus = pendingHealthGain;
+      pendingHealthGain = 0;
+      healthPreview += bonus;
+      paintBankHealth(root, snapshot);
+      floatHealth(bonus, 'right');
+    }
+  };
+
+  onHealthLoss = (delta) => {
+    floatHealth(delta, 'left');
   };
 
   const showCaret = () => {

@@ -722,6 +722,8 @@ test('the next level waits until every block from this one is gone', () => {
   const done = approach(early.snapshot, 0.1);
   assert.equal(done.snapshot.status, 'play');
   assert.equal(done.snapshot.wave, 2);
+  assert.equal(done.snapshot.bankHp, 20);
+  assert.equal(done.snapshot.bankMaxHp, 20);
   assert.equal(done.snapshot.blocks.length, 1);
   assert.equal(done.snapshot.blocks[0]?.id, 20);
   assert.equal(done.snapshot.blocks[0]?.doomed, false);
@@ -895,6 +897,8 @@ test('missile hits pause the explosion timer of a block sitting on the bank', ()
 test('later levels add tougher blocks and smaller ones', () => {
   const wordsToClear = (hp: number) => Math.ceil(hp / wordDamage('cat'));
   const first = createSnapshot(3);
+  assert.equal(first.bankHp, 10);
+  assert.equal(first.bankMaxHp, 10);
   assert.equal(blockCount(1), 1);
   assert.equal(first.blocks.length, 1);
   assert.equal(first.blocks[0]?.hp, 4);
@@ -983,6 +987,37 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
   assert.equal(hit.snapshot.blocks[0]?.id, 30);
   assert.equal(hit.snapshot.bankHp, 1);
   assert.equal(hit.snapshot.status, 'play');
+
+  const fresh = createSnapshot(1);
+  const leaking = approach(
+    {
+      ...fresh,
+      blocks: [{ ...brick(4), speed: 1, progress: 1, fuse: 0.01 }],
+    },
+    1
+  );
+  assert.equal(leaking.breaches.length, 1);
+  assert.equal(leaking.snapshot.bankHp, 6);
+  assert.equal(leaking.snapshot.status, 'play');
+
+  const wounded = releaseBonus(startReadyRound({ ...fresh, blocks: [], bankHp: 6 }));
+  const second = approach(wounded, BONUS_SECONDS).snapshot;
+  assert.equal(second.wave, 2);
+  assert.equal(second.bankHp, 16);
+  assert.equal(second.bankMaxHp, 20);
+
+  const capped = createSnapshot(1, 10);
+  assert.equal(capped.bankHp, 100);
+  assert.equal(createSnapshot(1, 16).bankHp, 100);
+  const lethalLead = createSnapshot(1, 17).blocks[0];
+  assert.ok(lethalLead);
+  assert.equal(lethalLead.hp, 100);
+  const endedByOne = approach(
+    { ...createSnapshot(1, 17), blocks: [{ ...lethalLead, speed: 1, progress: 1, fuse: 0.01 }] },
+    1
+  );
+  assert.equal(endedByOne.snapshot.bankHp, 0);
+  assert.equal(endedByOne.snapshot.status, 'over');
 
   const armed = approach({ ...snapshot, bankHp: 4 }, 2);
   const ended = approach(armed.snapshot, FUSE_SECONDS);
