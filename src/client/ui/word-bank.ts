@@ -14,6 +14,7 @@ import impactSound from '../assets/impact.wav';
 import hardPress from '../assets/keypress-hard.wav';
 import softPress from '../assets/keypress-soft.wav';
 import missileSound from '../assets/missile.wav';
+import rejectSound from '../assets/reject.wav';
 import navigateSound from '../assets/navigate.wav';
 import superSound from '../assets/super.wav';
 import surgeSound from '../assets/surge.wav';
@@ -86,6 +87,7 @@ const FLY_MS = 420;
 
 primeSound(softPress);
 primeSound(hardPress);
+primeSound(rejectSound);
 primeSound(missileSound);
 primeSound(impactSound);
 primeSound(navigateSound);
@@ -703,7 +705,10 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     if (/^[a-zA-Z]$/.test(event.key)) {
       event.preventDefault();
       store.typeLetter(event.key.toLowerCase());
-      if (store.get().keystroke === 'miss') shakeBank(list);
+      if (store.get().keystroke === 'miss') {
+        shakeBank(list);
+        playSound(rejectSound);
+      }
       if (store.get().keystroke === 'match') playSound(softPress);
     }
   };
