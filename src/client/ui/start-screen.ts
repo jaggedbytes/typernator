@@ -1,6 +1,10 @@
+import startSound from '../assets/start.wav';
 import { pinToCursor } from './pin-cursor';
 import { beginPlayed } from './played';
+import { playSound, primeSound } from './sound';
 import { beginWpm } from './wpm';
+
+primeSound(startSound);
 
 let started = false;
 
@@ -100,6 +104,7 @@ export function mountStartScreen(root: HTMLElement): void {
   const begin = () => {
     if (started) return;
     started = true;
+    playSound(startSound);
     beginWpm();
     beginPlayed();
     screen.hidden = true;

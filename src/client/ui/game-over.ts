@@ -1,8 +1,12 @@
 import type { PlayStore } from '../../shared/play/session';
 import { rarityMultiplier } from '../../shared/words/rarity';
+import startSound from '../assets/start.wav';
 import { pinToCursor } from './pin-cursor';
 import { highestScoredPlayed, longestPlayed, playedWords, type PlayedWord } from './played';
+import { playSound, primeSound } from './sound';
 import { currentWpm } from './wpm';
+
+primeSound(startSound);
 
 export function mountGameOver(root: HTMLElement, store: PlayStore): void {
   const screen = document.createElement('div');
@@ -21,6 +25,7 @@ export function mountGameOver(root: HTMLElement, store: PlayStore): void {
   again.className = 'game-over-restart';
   again.textContent = 'Play again';
   again.addEventListener('click', () => {
+    playSound(startSound);
     store.restart();
   });
   pinToCursor(again);
