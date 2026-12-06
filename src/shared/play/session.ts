@@ -79,9 +79,20 @@ export function bankHealthForLevel(level: number): number {
   return Math.min(BANK_HP_MAX, BANK_HP_START * Math.max(1, level));
 }
 
+/** Health regained when the round ends. After the bank reaches 100, each clear restores 10. */
+export function bankRestoreForClear(snapshot: PlaySnapshot): number {
+  const raised = bankHealthForLevel(snapshot.wave + 1) - snapshot.bankMaxHp;
+  if (raised > 0) return raised;
+  if (snapshot.bankMaxHp < BANK_HP_MAX) return 0;
+  return Math.min(BANK_HP_START, Math.max(0, snapshot.bankMaxHp - snapshot.bankHp));
+}
+
 /** Keep damage already taken, then raise the bank to this level's health. */
 function withLevelBank(snapshot: PlaySnapshot, level: number): Pick<PlaySnapshot, 'bankHp' | 'bankMaxHp'> {
   const bankMaxHp = bankHealthForLevel(level);
+  if (snapshot.bankMaxHp >= BANK_HP_MAX) {
+    return { bankMaxHp, bankHp: Math.min(bankMaxHp, snapshot.bankHp + bankRestoreForClear(snapshot)) };
+  }
   const missing = Math.max(0, snapshot.bankMaxHp - snapshot.bankHp);
   return { bankMaxHp, bankHp: Math.max(0, bankMaxHp - missing) };
 }

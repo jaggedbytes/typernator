@@ -1,5 +1,5 @@
 import {
-  bankHealthForLevel,
+  bankRestoreForClear,
   BONUS_SECONDS,
   HIT_HOLD_SECONDS,
   pendingBankDamage,
@@ -21,6 +21,7 @@ let onHealthLoss: ((delta: number) => void) | null = null;
 let healthPreview = 0;
 let pendingHealthGain = 0;
 let knownBankMax: number | null = null;
+let knownBankHp: number | null = null;
 let knownScore: number | null = null;
 let lastShownHp: number | null = null;
 
@@ -30,8 +31,9 @@ export function noteBoardExploded(): void {
 }
 
 function syncHealthPreview(snapshot: PlaySnapshot): void {
-  if (knownBankMax === null || knownScore === null) {
+  if (knownBankMax === null || knownBankHp === null || knownScore === null) {
     knownBankMax = snapshot.bankMaxHp;
+    knownBankHp = snapshot.bankHp;
     knownScore = snapshot.score;
     return;
   }
@@ -40,6 +42,7 @@ function syncHealthPreview(snapshot: PlaySnapshot): void {
     pendingHealthGain = 0;
     lastShownHp = null;
     knownBankMax = snapshot.bankMaxHp;
+    knownBankHp = snapshot.bankHp;
     knownScore = snapshot.score;
     return;
   }
@@ -50,8 +53,15 @@ function syncHealthPreview(snapshot: PlaySnapshot): void {
     healthPreview -= fromPreview;
     left -= fromPreview;
     pendingHealthGain = Math.max(0, pendingHealthGain - left);
+  } else {
+    const healed = snapshot.bankHp - knownBankHp;
+    if (healed > 0) {
+      healthPreview = Math.max(0, healthPreview - healed);
+      pendingHealthGain = Math.max(0, pendingHealthGain - healed);
+    }
   }
   knownBankMax = snapshot.bankMaxHp;
+  knownBankHp = snapshot.bankHp;
   knownScore = snapshot.score;
 }
 
@@ -278,7 +288,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       delta -= 1;
     }
     if (clearedLevel) {
-      const gain = bankHealthForLevel(snapshot.wave + 1) - snapshot.bankMaxHp;
+      const gain = bankRestoreForClear(snapshot);
       if (gain > 0) pendingHealthGain = gain;
     }
     wordBank.textContent = 'Word Bank';

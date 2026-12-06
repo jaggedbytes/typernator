@@ -1042,6 +1042,16 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
   assert.equal(second.bankHp, 16);
   assert.equal(second.bankMaxHp, 20);
 
+  const topped = releaseBonus(startReadyRound({ ...createSnapshot(1, 10), blocks: [], bankHp: 64 }));
+  const restored = approach(topped, BONUS_SECONDS).snapshot;
+  assert.equal(restored.wave, 11);
+  assert.equal(restored.bankMaxHp, 100);
+  assert.equal(restored.bankHp, 74);
+  const nearlyFull = releaseBonus(startReadyRound({ ...createSnapshot(1, 10), blocks: [], bankHp: 95 }));
+  assert.equal(approach(nearlyFull, BONUS_SECONDS).snapshot.bankHp, 100);
+  const alreadyFull = releaseBonus(startReadyRound({ ...createSnapshot(1, 10), blocks: [] }));
+  assert.equal(approach(alreadyFull, BONUS_SECONDS).snapshot.bankHp, 100);
+
   const capped = createSnapshot(1, 10);
   assert.equal(capped.bankHp, 100);
   assert.equal(createSnapshot(1, 16).bankHp, 100);
