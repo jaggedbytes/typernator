@@ -1,6 +1,6 @@
 import { readySeconds, type PlaySnapshot } from '../../shared/play/session';
 
-const TEXT_SCALE = 0.78;
+const TEXT_SCALE = 0.92;
 
 let band: HTMLElement | null = null;
 let text: HTMLElement | null = null;

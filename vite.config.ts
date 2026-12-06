@@ -6,7 +6,7 @@ export default defineConfig({
     devvit({
       client: {
         build: {
-          chunkSizeWarningLimit: 2000,
+          chunkSizeWarningLimit: 2300,
         },
       },
     }),

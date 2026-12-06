@@ -6,6 +6,7 @@ import { playStore } from '../session';
 import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
 import { playSound, primeSound } from '../ui/sound';
 import { hasStarted } from '../ui/start-screen';
+import { paintGlossary } from '../ui/glossary';
 import { measureReadySeconds, paintVictoryWord } from '../ui/victory-word';
 import { noteBoardExploded, paintBankHealth } from '../ui/word-bank';
 
@@ -114,6 +115,7 @@ export class Game extends Phaser.Scene {
     const bank = document.getElementById('word-bank');
     if (bank) paintBankHealth(bank, snapshot);
     paintVictoryWord(snapshot);
+    paintGlossary(snapshot);
     const breached = new Set(step.breaches.map((breach) => breach.id));
     for (const breach of step.breaches) {
       const center = rainCenter(breach.lane, breach.columns, 1, width, height, top);

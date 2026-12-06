@@ -159,6 +159,10 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const onBank = (snapshot: PlaySnapshot) => snapshot.letterLength === MIXED_LENGTH;
 
   const navigateBack = () => {
+    if (store.get().letterLength === SUPER_LENGTH) {
+      store.returnToSurge();
+      return;
+    }
     store.leaveShuffle();
   };
 
@@ -182,12 +186,18 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const wordBank = document.createElement('button');
   wordBank.type = 'button';
   wordBank.className = 'nav-item';
-  wordBank.addEventListener('click', navigateBack);
+  wordBank.addEventListener('click', () => {
+    store.leaveShuffle();
+  });
 
   const shuffle = document.createElement('button');
   shuffle.type = 'button';
   shuffle.className = 'nav-item nav-shuffle';
   shuffle.addEventListener('click', () => {
+    if (store.get().letterLength === SUPER_LENGTH) {
+      store.returnToSurge();
+      return;
+    }
     store.shuffle();
   });
 
@@ -208,6 +218,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   let knownShuffles = store.get().shuffles;
   let knownSupers = store.get().superShuffles;
   let knownLength = store.get().letterLength;
+  let drainTimer = 0;
   let levelWon = store.get().blocks.every((block) => block.doomed);
   let pendingLevelPop = 0;
 
@@ -242,6 +253,20 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const paintControls = (snapshot: PlaySnapshot, locked: boolean) => {
     const shuffling = snapshot.letterLength === SHUFFLE_LENGTH;
     const supering = snapshot.letterLength === SUPER_LENGTH;
+    const wasSuper = root.classList.contains('is-super');
+    if (shuffling || supering) {
+      window.clearTimeout(drainTimer);
+      root.classList.remove('is-draining');
+    }
+    root.classList.toggle('is-surge', shuffling);
+    root.classList.toggle('is-super', supering);
+    if (!shuffling && !supering && wasSuper && motionOk()) {
+      root.classList.add('is-draining');
+      window.clearTimeout(drainTimer);
+      drainTimer = window.setTimeout(() => {
+        root.classList.remove('is-draining');
+      }, 480);
+    }
     const banking = onBank(snapshot);
     const won = snapshot.blocks.every((block) => block.doomed);
     const clearedLevel = !levelWon && won && snapshot.status === 'play' && snapshot.bankHp > 0;
@@ -269,7 +294,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     knownLength = snapshot.letterLength;
     shuffle.classList.toggle('is-selected', shuffling);
     shuffle.setAttribute('aria-pressed', String(shuffling));
-    shuffle.disabled = locked || (!shuffling && (shownShuffles <= 0 || !banking));
+    shuffle.disabled = locked || (!shuffling && !supering && (shownShuffles <= 0 || !banking));
     superShuffle.textContent = `Super: ${snapshot.superShuffles}`;
     if (finishedShuffleList || superDelta < 0) floatCount(superShuffle, superDelta, true);
     superShuffle.classList.toggle('is-selected', supering);
@@ -282,7 +307,10 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   };
 
   lengthControl.append(shorter, wordBank, shuffle, superShuffle, longer);
-  root.append(health, list, input, lengthControl);
+  const surgeFill = document.createElement('div');
+  surgeFill.className = 'bank-surge-fill';
+  surgeFill.setAttribute('aria-hidden', 'true');
+  root.append(health, surgeFill, list, input, lengthControl);
 
   const launch = (chip: HTMLElement, word: string) => {
     if (chip.dataset.sent === 'true' || !store.get().bank.includes(word)) return;

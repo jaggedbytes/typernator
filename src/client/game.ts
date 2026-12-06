@@ -7,6 +7,7 @@ import { playStore } from './session';
 import { mountGameOver } from './ui/game-over';
 import { mountHud } from './ui/hud';
 import { mountStartScreen } from './ui/start-screen';
+import { mountGlossary } from './ui/glossary';
 import { mountVictoryWord } from './ui/victory-word';
 import { mountWordBank } from './ui/word-bank';
 
@@ -35,7 +36,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const bank = document.getElementById('word-bank');
   if (bank) mountWordBank(bank, playStore);
   const stage = document.getElementById('game-container');
-  if (stage) mountVictoryWord(stage);
+  if (stage) {
+    mountVictoryWord(stage);
+    mountGlossary(stage);
+  }
   mountStartScreen(app ?? document.body);
   new Game(config);
 });

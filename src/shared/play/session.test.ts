@@ -34,6 +34,7 @@ import {
   landLetter,
   landShot,
   leaveShuffle,
+  returnToSurge,
   releaseBonus,
   startReadyRound,
   sendWord,
@@ -331,6 +332,12 @@ test('a super shuffle hits every block and is earned by finishing a shuffle list
   assert.equal(fromShuffle.letterLength, SUPER_LENGTH);
   assert.equal(fromShuffle.superShuffles, 0);
   assert.equal(useSuperShuffle(fromShuffle, seed), fromShuffle);
+  const again = returnToSurge(fromShuffle, seed);
+  assert.equal(again.letterLength, SHUFFLE_LENGTH);
+  assert.equal(again.superShuffles, 0);
+  assert.equal(again.shuffles, fromShuffle.shuffles);
+  assert.ok(again.bank.length > 0);
+  assert.equal(returnToSurge(again, seed), again);
 });
 
 test('leaving a shuffle deals a new 3–5 list and keeps the charge spent', () => {

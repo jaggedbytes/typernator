@@ -264,6 +264,19 @@ export function useSuperShuffle(snapshot: PlaySnapshot, seed: number): PlaySnaps
   };
 }
 
+export function returnToSurge(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
+  if (snapshot.status !== 'play' || roundWon(snapshot) || snapshot.letterLength !== SUPER_LENGTH) return snapshot;
+  const dealt = freshBank(snapshot, mixSeed(seed, snapshot.seen.length + snapshot.score + 29), SHUFFLE_LENGTH);
+  return {
+    ...snapshot,
+    letterLength: SHUFFLE_LENGTH,
+    buffer: '',
+    keystroke: 'idle',
+    bank: dealt.bank,
+    seen: dealt.seen,
+  };
+}
+
 export function leaveShuffle(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
   const open = snapshot.letterLength === SHUFFLE_LENGTH || snapshot.letterLength === SUPER_LENGTH;
   if (snapshot.status !== 'play' || roundWon(snapshot) || !open) return snapshot;
@@ -688,6 +701,7 @@ export type PlayStore = {
   restart: () => void;
   shuffle: () => void;
   superShuffle: () => void;
+  returnToSurge: () => void;
   leaveShuffle: () => void;
 };
 
@@ -766,6 +780,9 @@ export function createPlayStore(seed: number, nextSeed: () => number = randomSee
     },
     superShuffle() {
       publish(useSuperShuffle(snapshot, currentSeed));
+    },
+    returnToSurge() {
+      publish(returnToSurge(snapshot, currentSeed));
     },
     leaveShuffle() {
       publish(leaveShuffle(snapshot, currentSeed));
