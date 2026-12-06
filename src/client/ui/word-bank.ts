@@ -7,6 +7,7 @@ import softPress from '../assets/keypress-soft.wav';
 import missileSound from '../assets/missile.wav';
 import { aimBlockBottom, blockBottom, clearShotHalts, emitMissileHit } from './aim';
 import { playSound, primeSound } from './sound';
+import { hasStarted } from './start-screen';
 
 let onBoardExploded: (() => void) | null = null;
 
@@ -194,7 +195,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     wordBank.setAttribute('aria-pressed', String(banking));
     wordBank.disabled = locked;
     const shownShuffles = snapshot.shuffles - pendingLevelPop;
-    shuffle.textContent = `Shuffle: ${shownShuffles}`;
+    shuffle.textContent = `Surge: ${shownShuffles}`;
     if (delta !== 0) floatCount(shuffle, delta);
     const superDelta = snapshot.superShuffles - knownSupers;
     const finishedShuffleList = knownLength === SHUFFLE_LENGTH && superDelta > 0;
@@ -438,6 +439,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (!hasStarted()) return;
     const snapshot = store.get();
     if (snapshot.status === 'over') return;
     if (snapshot.status === 'bonus' || roundSealed(snapshot)) {

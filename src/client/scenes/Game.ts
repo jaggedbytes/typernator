@@ -5,6 +5,7 @@ import explodeSound from '../assets/explode.wav';
 import { playStore } from '../session';
 import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
 import { playSound, primeSound } from '../ui/sound';
+import { hasStarted } from '../ui/start-screen';
 import { noteBoardExploded, paintBankHealth } from '../ui/word-bank';
 
 primeSound(explodeSound);
@@ -98,6 +99,7 @@ export class Game extends Phaser.Scene {
   override update(time: number) {
     const previous = this.lastTime || time;
     this.lastTime = time;
+    if (!hasStarted()) return;
     const dt = Math.min(0.05, (time - previous) / 1000);
     const step = playStore.advance(dt);
     const width = this.scale.width;
