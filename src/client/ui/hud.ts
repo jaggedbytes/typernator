@@ -1,4 +1,4 @@
-import type { PlayStore } from '../../shared/play/session';
+import type { PlaySnapshot, PlayStore } from '../../shared/play/session';
 import { beginPlayed } from './played';
 import { beginWpm, currentWpm, freezeWpm, pauseWpm, resumeWpm, subscribeWpm } from './wpm';
 
@@ -15,7 +15,7 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
       sawOver = false;
       beginWpm();
       beginPlayed();
-    } else if (snapshot.status === 'bonus') {
+    } else if (levelSettled(snapshot)) {
       pauseWpm();
     } else if (snapshot.status === 'play') {
       resumeWpm();
@@ -36,4 +36,10 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
   subscribeWpm(render);
   window.setInterval(render, 1000);
   render();
+}
+
+/** The clearing word is in, or the ready pause has started. Both stay off the clock. */
+function levelSettled(snapshot: PlaySnapshot): boolean {
+  if (snapshot.status === 'bonus') return true;
+  return snapshot.status === 'play' && snapshot.bankHp > 0 && snapshot.blocks.every((block) => block.doomed);
 }
