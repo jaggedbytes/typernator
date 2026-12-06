@@ -17,6 +17,7 @@ import superSound from '../assets/super.wav';
 import surgeSound from '../assets/surge.wav';
 import { aimBlockBottom, blockBottom, clearShotHalts, emitMissileHit } from './aim';
 import { playSound, primeSound } from './sound';
+import { noteWordEntered } from './wpm';
 import { hasStarted } from './start-screen';
 
 let onBoardExploded: (() => void) | null = null;
@@ -349,6 +350,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
           ? [focused]
           : [];
     if (targets.length === 0) return;
+    noteWordEntered();
     chip.dataset.sent = 'true';
     playSound(hardPress);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

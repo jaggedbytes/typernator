@@ -1,16 +1,27 @@
 import type { PlayStore } from '../../shared/play/session';
+import { beginWpm, currentWpm, freezeWpm, pauseWpm, resumeWpm, subscribeWpm } from './wpm';
 
 export function mountHud(root: HTMLElement, store: PlayStore): void {
+  let shown = '';
+  let sawOver = false;
+
   const render = () => {
     const snapshot = store.get();
-    const aimed = snapshot.blocks[snapshot.aim];
-    const living = aimed && !aimed.doomed ? aimed : snapshot.blocks.find((block) => !block.doomed);
-    const target = living ?? aimed ?? snapshot.blocks[0];
-    const labels = [
-      `Level ${snapshot.wave}`,
-      `Score ${snapshot.score}`,
-      snapshot.status === 'over' ? 'Game over' : target ? `Block ${target.hp}` : 'Block clear',
-    ];
+    if (snapshot.status === 'over') {
+      freezeWpm();
+      sawOver = true;
+    } else if (sawOver && snapshot.status === 'play') {
+      sawOver = false;
+      beginWpm();
+    } else if (snapshot.status === 'bonus') {
+      pauseWpm();
+    } else if (snapshot.status === 'play') {
+      resumeWpm();
+    }
+    const labels = [`Level ${snapshot.wave}`, `Score ${snapshot.score}`, `WPM ${currentWpm()}`];
+    const next = labels.join('\n');
+    if (next === shown) return;
+    shown = next;
     root.replaceChildren();
     for (const label of labels) {
       const item = document.createElement('span');
@@ -20,5 +31,7 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
   };
 
   store.subscribe(render);
+  subscribeWpm(render);
+  window.setInterval(render, 1000);
   render();
 }

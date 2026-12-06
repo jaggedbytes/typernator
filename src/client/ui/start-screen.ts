@@ -1,3 +1,5 @@
+import { beginWpm } from './wpm';
+
 let started = false;
 
 type Keycap = {
@@ -96,6 +98,7 @@ export function mountStartScreen(root: HTMLElement): void {
   const begin = () => {
     if (started) return;
     started = true;
+    beginWpm();
     screen.hidden = true;
     window.removeEventListener('keydown', onKey, true);
   };
