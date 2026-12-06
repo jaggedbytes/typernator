@@ -342,6 +342,7 @@ body {
 
 .word-input-miss {
   color: #ff4d4d;
+  background: #3b0a0a;
 }
 
 .word-caret {
