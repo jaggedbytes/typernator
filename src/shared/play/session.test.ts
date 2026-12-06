@@ -1020,9 +1020,35 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
 
   const hit = approach(arrived.snapshot, FUSE_SECONDS);
   assert.equal(hit.breaches.length, 2);
-  assert.equal(hit.snapshot.blocks[0]?.id, 30);
+  assert.equal(hit.snapshot.blocks.length, 2);
+  assert.equal(hit.snapshot.blocks[0]?.id, 6);
+  assert.equal(hit.snapshot.blocks[0]?.hp, 6);
+  assert.equal(hit.snapshot.blocks[0]?.progress, 0);
+  assert.equal(hit.snapshot.blocks[1]?.hp, 3);
+  assert.equal(hit.snapshot.blocks[1]?.progress, 0);
   assert.equal(hit.snapshot.bankHp, 1);
   assert.equal(hit.snapshot.status, 'play');
+
+  const crowd = blocksForLevel(9);
+  assert.equal(crowd.length, 4);
+  const lead = crowd[0];
+  assert.ok(lead);
+  const woundedLead = { ...lead, hp: 5, speed: 1, progress: 1, fuse: 0.01 };
+  const spilled = approach(
+    { ...createSnapshot(1, 9), blocks: [woundedLead, ...crowd.slice(1)], bankHp: 40 },
+    1
+  );
+  assert.equal(spilled.breaches.length, 1);
+  assert.equal(spilled.snapshot.bankHp, 35);
+  assert.equal(spilled.snapshot.blocks.length, 4);
+  const returned = spilled.snapshot.blocks.find((block) => block.id === woundedLead.id);
+  assert.equal(returned?.hp, 5);
+  assert.equal(returned?.maxHp, lead.maxHp);
+  assert.equal(returned?.progress, 0);
+  assert.equal(returned?.fuse, 0);
+  const neighbor = spilled.snapshot.blocks[1];
+  assert.equal(neighbor?.id, crowd[1]?.id);
+  assert.ok((neighbor?.progress ?? 0) > (crowd[1]?.progress ?? 0));
 
   const fresh = createSnapshot(1);
   const leaking = approach(

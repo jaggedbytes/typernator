@@ -580,6 +580,11 @@ function damageAimed(snapshot: PlaySnapshot, damage: number, lastShot: string): 
   return damageBlock(snapshot, index, damage, lastShot, lastShot);
 }
 
+/** A block that bursts on the bank comes back from the top with the health it had left. */
+function resurface(block: Block): Block {
+  return { ...block, progress: 0, fuse: 0, hold: 0 };
+}
+
 export function pendingBankDamage(snapshot: PlaySnapshot): number {
   return snapshot.blocks.reduce((total, block) => {
     if (block.fuse <= 0) return total;
@@ -620,6 +625,7 @@ export function approach(snapshot: PlaySnapshot, dt: number): ApproachStep {
       const fuse = block.fuse - (dt - held);
       if (fuse <= 0) {
         breaches.push({ id: block.id, lane: block.lane, columns: block.columns });
+        blocks.push(resurface(block));
         continue;
       }
       blocks.push({ ...block, progress: 1, fuse, hold });
@@ -636,6 +642,7 @@ export function approach(snapshot: PlaySnapshot, dt: number): ApproachStep {
     const fuse = FUSE_SECONDS - overrun;
     if (fuse <= 0) {
       breaches.push({ id: block.id, lane: block.lane, columns: block.columns });
+      blocks.push(resurface(block));
       continue;
     }
     blocks.push({ ...block, progress: 1, fuse });
@@ -647,7 +654,8 @@ export function approach(snapshot: PlaySnapshot, dt: number): ApproachStep {
   }, 0);
   const bankHp = Math.max(0, snapshot.bankHp - damage);
   const status = bankHp === 0 ? 'over' : snapshot.status;
-  const nextBlocks = blocks.length === 0 && status === 'play' ? blocksForLevel(snapshot.wave) : blocks;
+  const leaked = new Set(breaches.map((breach) => breach.id));
+  const nextBlocks = status === 'play' ? blocks : blocks.filter((block) => !leaked.has(block.id));
   const aimed = snapshot.blocks[snapshot.aim];
   const aim = Math.max(0, nextBlocks.findIndex((block) => block.id === aimed?.id));
   return {
