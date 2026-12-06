@@ -48,7 +48,7 @@ function phoneticText(value: string): string {
   return `/${value.replaceAll('/', '')}/`;
 }
 
-/** Read the bundled gloss. A missing word has no pronunciation, part of speech, definition, or example. */
+/** Read the bundled gloss: pronunciation, part of speech, definition, and example. */
 export function glossFor(
   word: string
 ): { phonetic: string; pos: string; definition: string; example: string } | null {
