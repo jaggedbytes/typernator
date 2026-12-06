@@ -1,4 +1,5 @@
 import startSound from '../assets/start.wav';
+import { beginFaults } from './faults';
 import { pinToCursor } from './pin-cursor';
 import { beginPlayed } from './played';
 import { playSound, primeSound } from './sound';
@@ -107,6 +108,7 @@ export function mountStartScreen(root: HTMLElement): void {
     playSound(startSound);
     beginWpm();
     beginPlayed();
+    beginFaults();
     screen.hidden = true;
     window.removeEventListener('keydown', onKey, true);
   };

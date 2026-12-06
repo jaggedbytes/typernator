@@ -1,4 +1,5 @@
 import type { PlaySnapshot, PlayStore } from '../../shared/play/session';
+import { beginFaults, currentFaults, subscribeFaults } from './faults';
 import { beginPlayed } from './played';
 import { beginWpm, currentWpm, freezeWpm, pauseWpm, resumeWpm, subscribeWpm } from './wpm';
 
@@ -15,12 +16,13 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
       sawOver = false;
       beginWpm();
       beginPlayed();
+      beginFaults();
     } else if (levelSettled(snapshot)) {
       pauseWpm();
     } else if (snapshot.status === 'play') {
       resumeWpm();
     }
-    const labels = [`Level ${snapshot.wave}`, `Score ${snapshot.score}`, `WPM ${currentWpm()}`];
+    const labels = [`Level ${snapshot.wave}`, `Score ${snapshot.score}`, `Fault ${currentFaults()}`, `WPM ${currentWpm()}`];
     const next = labels.join('\n');
     if (next === shown) return;
     shown = next;
@@ -34,6 +36,7 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
 
   store.subscribe(render);
   subscribeWpm(render);
+  subscribeFaults(render);
   window.setInterval(render, 1000);
   render();
 }

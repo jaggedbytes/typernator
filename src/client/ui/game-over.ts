@@ -1,6 +1,7 @@
 import type { PlayStore } from '../../shared/play/session';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import startSound from '../assets/start.wav';
+import { currentFaults, totalScore } from './faults';
 import { pinToCursor } from './pin-cursor';
 import { highestScoredPlayed, longestPlayed, playedWords, type PlayedWord } from './played';
 import { playSound, primeSound } from './sound';
@@ -53,10 +54,13 @@ function paintHighlights(highlights: HTMLElement, score: number): void {
   const longest = longestPlayed(words);
   const best = highestScoredPlayed(words);
   const wpm = currentWpm();
+  const faults = currentFaults();
+  const total = totalScore(score, faults);
   const next = [
     longest ? `Longest ${longest.word} ${longest.points}` : '',
     best ? `Highest ${best.word} ${best.points} ${rarityMultiplier(best.word)}` : '',
-    `Score ${score}`,
+    `Score ${score} ${faults} ${total}`,
+    `Fault ${faults}`,
     `Words Typed ${words.length}`,
     `Words Per Minute (WPM) ${wpm}`,
   ].join('\n');
@@ -65,7 +69,8 @@ function paintHighlights(highlights: HTMLElement, score: number): void {
   highlights.replaceChildren();
   if (longest) appendWord(highlights, 'Longest', longest, !best);
   if (best) appendWord(highlights, 'Highest', best, true);
-  appendValue(highlights, 'Score', String(score));
+  appendScore(highlights, score, faults, total);
+  appendValue(highlights, 'Fault', String(faults), true);
   appendValue(highlights, 'Words Typed', String(words.length));
   appendValue(highlights, 'Words Per Minute (WPM)', String(wpm));
 }
@@ -78,9 +83,29 @@ function appendWord(highlights: HTMLElement, label: string, entry: PlayedWord, s
   highlights.append(...cells);
 }
 
-function appendValue(highlights: HTMLElement, label: string, text: string): void {
+function appendValue(highlights: HTMLElement, label: string, text: string, fault = false): void {
   const blank = document.createElement('span');
-  highlights.append(category(label), value(text), blank);
+  const name = category(label);
+  const figure = value(text);
+  if (fault) {
+    name.classList.add('is-fault');
+    figure.classList.add('is-fault');
+  }
+  highlights.append(name, figure, blank);
+}
+
+/** SCORE - FAULT = TOTAL, green except for the red "- FAULT". */
+function appendScore(highlights: HTMLElement, score: number, faults: number, total: number): void {
+  const name = category('Score');
+  name.classList.add('is-score');
+  const figure = value('');
+  figure.classList.add('is-score');
+  const lost = document.createElement('span');
+  lost.className = 'is-fault';
+  lost.textContent = `- ${faults}`;
+  figure.append(`${score} `, lost, ` = ${total}`);
+  const blank = document.createElement('span');
+  highlights.append(name, figure, blank);
 }
 
 function category(label: string): HTMLElement {

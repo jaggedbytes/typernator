@@ -20,6 +20,7 @@ import superSound from '../assets/super.wav';
 import surgeSound from '../assets/surge.wav';
 import { aimBlockBottom, blockBottom, clearShotHalts, emitMissileHit } from './aim';
 import { playSound, primeSound } from './sound';
+import { noteFault } from './faults';
 import { noteWordPlayed } from './played';
 import { noteWordEntered } from './wpm';
 import { hasStarted } from './start-screen';
@@ -694,7 +695,10 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       const bank = store.get().bank;
       store.submit();
       if (word.length > 0 && bank.includes(word) && !store.get().bank.includes(word)) noteWordPlayed(word);
-      if (store.get().keystroke === 'miss') shakeBank(list);
+      if (store.get().keystroke === 'miss') {
+        shakeBank(list);
+        noteFault();
+      }
       return;
     }
     if (event.key === 'Backspace') {
@@ -708,6 +712,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       if (store.get().keystroke === 'miss') {
         shakeBank(list);
         playSound(rejectSound);
+        noteFault();
       }
       if (store.get().keystroke === 'match') playSound(softPress);
     }

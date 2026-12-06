@@ -606,6 +606,14 @@ body {
   color: #f4efe4;
 }
 
+.game-over-highlights .is-score {
+  color: #3ddc84;
+}
+
+.game-over-highlights .is-fault {
+  color: #ff4d4d;
+}
+
 .game-over .word-chip {
   letter-spacing: normal;
   text-transform: none;
