@@ -52,6 +52,8 @@ export type PlaySnapshot = {
   lastShot: string;
   letterLength: number;
   keystroke: Keystroke;
+  /** The one rejected letter shown after the cursor. Empty when the buffer still matches. */
+  missed: string;
   aim: number;
   status: RunStatus;
   bankHp: number;
@@ -177,6 +179,7 @@ export function createSnapshot(seed: number, wave = 1, score = 0): PlaySnapshot 
     lastShot: '',
     letterLength: MIXED_LENGTH,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: health,
@@ -242,6 +245,7 @@ function afterBankUse(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
     seen: dealt.seen,
     buffer: '',
     keystroke: 'idle',
+    missed: '',
   };
 }
 
@@ -255,6 +259,7 @@ export function useShuffle(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
     shuffles: snapshot.shuffles - 1,
     buffer: '',
     keystroke: 'idle',
+    missed: '',
     bank: dealt.bank,
     seen: dealt.seen,
   };
@@ -270,6 +275,7 @@ export function useSuperShuffle(snapshot: PlaySnapshot, seed: number): PlaySnaps
     superShuffles: snapshot.superShuffles - 1,
     buffer: '',
     keystroke: 'idle',
+    missed: '',
     bank: dealt.bank,
     seen: dealt.seen,
   };
@@ -283,6 +289,7 @@ export function returnToSurge(snapshot: PlaySnapshot, seed: number): PlaySnapsho
     letterLength: SHUFFLE_LENGTH,
     buffer: '',
     keystroke: 'idle',
+    missed: '',
     bank: dealt.bank,
     seen: dealt.seen,
   };
@@ -297,6 +304,7 @@ export function leaveShuffle(snapshot: PlaySnapshot, seed: number): PlaySnapshot
     letterLength: MIXED_LENGTH,
     buffer: '',
     keystroke: 'idle',
+    missed: '',
     bank: dealt.bank,
     seen: dealt.seen,
   };
@@ -314,16 +322,16 @@ export function typeLetter(snapshot: PlaySnapshot, letter: string, _seed: number
   if (snapshot.status !== 'play' || roundWon(snapshot) || !/^[a-z]$/.test(letter)) return snapshot;
   const buffer = snapshot.buffer + letter;
   const canContinue = snapshot.bank.some((word) => word.startsWith(buffer));
-  if (!canContinue) return { ...snapshot, keystroke: 'miss' };
+  if (!canContinue) return { ...snapshot, keystroke: 'miss', missed: letter };
 
-  return { ...snapshot, buffer, keystroke: 'match' };
+  return { ...snapshot, buffer, keystroke: 'match', missed: '' };
 }
 
 export function submitWord(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
   if (snapshot.status !== 'play' || roundWon(snapshot)) return snapshot;
   if (!snapshot.bank.includes(snapshot.buffer)) {
     if (!snapshot.buffer) return snapshot;
-    return { ...snapshot, keystroke: 'miss' };
+    return { ...snapshot, keystroke: 'miss', missed: '' };
   }
   return fireWord(snapshot, snapshot.buffer, seed);
 }
@@ -332,7 +340,7 @@ export function sendWord(snapshot: PlaySnapshot, word: string, seed: number): Pl
   if (snapshot.status !== 'play' || roundWon(snapshot) || !snapshot.bank.includes(word)) return snapshot;
   const bank = snapshot.bank.filter((entry) => entry !== word);
   if (livingIndex(snapshot) < 0) return snapshot;
-  const reserved = reserveVolley({ ...snapshot, bank, buffer: '', keystroke: 'idle' }, word);
+  const reserved = reserveVolley({ ...snapshot, bank, buffer: '', keystroke: 'idle', missed: '' }, word);
   return withLevelShuffle(snapshot, afterBankUse(reserved, seed));
 }
 
@@ -357,6 +365,7 @@ function beginBonus(snapshot: PlaySnapshot): PlaySnapshot {
     bank: [],
     buffer: '',
     keystroke: 'idle',
+    missed: '',
   };
 }
 
@@ -387,6 +396,7 @@ function startNextLevel(snapshot: PlaySnapshot): PlaySnapshot {
     seen: dealt.seen,
     buffer: '',
     keystroke: 'idle',
+    missed: '',
     blocks: blocksForLevel(wave),
     wave,
     score: snapshot.score + unpaidPoints(snapshot.blocks),
@@ -694,6 +704,9 @@ export function landLetter(snapshot: PlaySnapshot, _seed: number, blockId?: numb
 
 export function backspace(snapshot: PlaySnapshot): PlaySnapshot {
   if (snapshot.status === 'bonus') return snapshot;
+  if (snapshot.missed) {
+    return { ...snapshot, missed: '', keystroke: snapshot.buffer ? 'match' : 'idle' };
+  }
   if (!snapshot.buffer) {
     if (snapshot.keystroke === 'idle') return snapshot;
     return { ...snapshot, keystroke: 'idle' };

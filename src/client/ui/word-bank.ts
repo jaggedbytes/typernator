@@ -545,7 +545,22 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     caret.className = 'word-caret';
     caret.setAttribute('aria-hidden', 'true');
     input.append(caret);
-    input.setAttribute('aria-label', snapshot.buffer ? `Typed ${snapshot.buffer}` : 'Type a word');
+    if (snapshot.missed) {
+      const rejected = document.createElement('span');
+      rejected.className = 'word-input-miss';
+      rejected.textContent = snapshot.missed;
+      input.append(rejected);
+    }
+    input.setAttribute(
+      'aria-label',
+      snapshot.missed
+        ? snapshot.buffer
+          ? `Typed ${snapshot.buffer}, rejected ${snapshot.missed}`
+          : `Rejected ${snapshot.missed}`
+        : snapshot.buffer
+          ? `Typed ${snapshot.buffer}`
+          : 'Type a word'
+    );
 
     if (snapshot.status !== 'bonus' && dismissReady()) return;
     if (snapshot.status === 'bonus') {

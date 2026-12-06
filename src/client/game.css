@@ -339,6 +339,10 @@ body {
   color: #3ddc84;
 }
 
+.word-input-miss {
+  color: #ff4d4d;
+}
+
 .word-caret {
   display: inline-block;
   width: 2px;

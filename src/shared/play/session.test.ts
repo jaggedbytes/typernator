@@ -204,6 +204,7 @@ test('clearing a level earns a shuffle even when the word list remains', () => {
     lastShot: '',
     letterLength: MIXED_LENGTH,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -281,6 +282,7 @@ test('a super shuffle hits every block and is earned by finishing a shuffle list
     lastShot: '',
     letterLength: SUPER_LENGTH,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -376,6 +378,7 @@ test('a rarer word removes more hit points than its letters', () => {
     lastShot: '',
     letterLength: 4,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -415,6 +418,7 @@ test('typing a bank word damages the nearest block by its length', () => {
     lastShot: '',
     letterLength: 3,
     keystroke: 'idle',
+    missed: '',
     aim: 1,
     status: 'play',
     bankHp: 10,
@@ -455,6 +459,7 @@ test('a word destroys only the aimed block', () => {
     lastShot: '',
     letterLength: 6,
     keystroke: 'idle',
+    missed: '',
     aim: 1,
     status: 'play',
     bankHp: 10,
@@ -484,6 +489,7 @@ test('a matching keystroke stays green and a miss leaves the buffer unchanged', 
     lastShot: '',
     letterLength: 3,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -503,9 +509,26 @@ test('a matching keystroke stays green and a miss leaves the buffer unchanged', 
   const missed = typeLetter(matched, 'z', 1);
   assert.equal(missed.buffer, 'c');
   assert.equal(missed.keystroke, 'miss');
-  assert.notEqual(typeLetter(missed, 'q', 1), missed);
+  assert.equal(missed.missed, 'z');
 
-  const edited = backspace(missed);
+  const swapped = typeLetter(missed, 'q', 1);
+  assert.equal(swapped.buffer, 'c');
+  assert.equal(swapped.missed, 'q');
+  assert.equal(typeLetter(swapped, '-', 1), swapped);
+  assert.equal(typeLetter(swapped, "'", 1), swapped);
+
+  const continued = typeLetter(swapped, 'o', 1);
+  assert.equal(continued.buffer, 'co');
+  assert.equal(continued.missed, '');
+  assert.equal(continued.keystroke, 'match');
+
+  const rejected = typeLetter(continued, 'z', 1);
+  const cleared = backspace(rejected);
+  assert.equal(cleared.buffer, 'co');
+  assert.equal(cleared.missed, '');
+  assert.equal(cleared.keystroke, 'match');
+
+  const edited = backspace(backspace(cleared));
   assert.equal(edited.buffer, '');
   assert.equal(edited.keystroke, 'idle');
 });
@@ -520,6 +543,7 @@ test('a sent word frees the next word before its shot lands', () => {
     lastShot: '',
     letterLength: 3,
     keystroke: 'match',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -559,6 +583,7 @@ test('letters damage the block one at a time and leave the typed word alone', ()
     lastShot: '',
     letterLength: 3,
     keystroke: 'match',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -595,6 +620,7 @@ test('extra missiles from one word stay on that block', () => {
     lastShot: 'planet',
     letterLength: 6,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -636,6 +662,7 @@ test('an overkill word stays on its block until the last missile, then the next 
     lastShot: '',
     letterLength: 11,
     keystroke: 'match',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -694,6 +721,7 @@ test('the next level waits until every block from this one is gone', () => {
     lastShot: '',
     letterLength: 11,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -797,6 +825,7 @@ test('the mixed list refills, and a spent longer list returns to it', () => {
     lastShot: '',
     letterLength: MIXED_LENGTH,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -864,6 +893,7 @@ test('a hit holds the block still, then it falls once the hits stop', () => {
     lastShot: 'cow',
     letterLength: 3,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -900,6 +930,7 @@ test('missile hits pause the explosion timer of a block sitting on the bank', ()
     lastShot: 'cow',
     letterLength: 3,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
@@ -974,6 +1005,7 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
     lastShot: '',
     letterLength: 3,
     keystroke: 'idle',
+    missed: '',
     aim: 0,
     status: 'play',
     bankHp: 10,
