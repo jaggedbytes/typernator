@@ -12,6 +12,9 @@ import impactSound from '../assets/impact.wav';
 import hardPress from '../assets/keypress-hard.wav';
 import softPress from '../assets/keypress-soft.wav';
 import missileSound from '../assets/missile.wav';
+import navigateSound from '../assets/navigate.wav';
+import superSound from '../assets/super.wav';
+import surgeSound from '../assets/surge.wav';
 import { aimBlockBottom, blockBottom, clearShotHalts, emitMissileHit } from './aim';
 import { playSound, primeSound } from './sound';
 import { hasStarted } from './start-screen';
@@ -81,6 +84,9 @@ primeSound(softPress);
 primeSound(hardPress);
 primeSound(missileSound);
 primeSound(impactSound);
+primeSound(navigateSound);
+primeSound(surgeSound);
+primeSound(superSound);
 
 export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void {
   const health = root.querySelector('.bank-health');
@@ -184,6 +190,14 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       return;
     }
     store.superShuffle();
+  };
+
+  const playModeSwitch = (before: number) => {
+    const after = store.get().letterLength;
+    if (after === before) return;
+    playSound(navigateSound);
+    if (after === SHUFFLE_LENGTH) playSound(surgeSound);
+    if (after === SUPER_LENGTH) playSound(superSound);
   };
 
   const shorter = document.createElement('button');
@@ -640,12 +654,16 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     }
     if (event.key === '>' || event.key === '.') {
       event.preventDefault();
+      const before = store.get().letterLength;
       navigateNext();
+      playModeSwitch(before);
       return;
     }
     if (event.key === '<' || event.key === ',') {
       event.preventDefault();
+      const before = store.get().letterLength;
       navigateBack();
+      playModeSwitch(before);
       return;
     }
     if (event.key === ' ' || event.key === 'Enter') {
