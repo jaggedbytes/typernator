@@ -543,11 +543,13 @@ body {
   position: absolute;
   inset: 0;
   z-index: 30;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 14px;
+  padding-bottom: 120px;
   background: rgba(16, 19, 26, 0.9);
   color: #f4efe4;
 }
@@ -567,11 +569,46 @@ body {
 
 .game-over p {
   margin: 0;
+  padding-bottom: 22px;
   font-family: ui-monospace, 'Cascadia Code', monospace;
   font-size: 14px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #c8c1b4;
+}
+
+.game-over-highlights {
+  display: grid;
+  grid-template-columns: max-content max-content max-content;
+  column-gap: 3ch;
+  row-gap: 10px;
+  align-items: center;
+  justify-content: start;
+  text-align: left;
+}
+
+.game-over-highlights .is-split {
+  margin-bottom: 22px;
+}
+
+.game-over-label {
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c8c1b4;
+}
+
+.game-over-value {
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: #f4efe4;
+}
+
+.game-over .word-chip {
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .start-screen {
@@ -685,8 +722,8 @@ body {
 .start-game {
   position: absolute;
   left: 50%;
-  bottom: 48px;
-  transform: translateX(-50%);
+  top: 0;
+  transform: translate(-50%, -50%);
   border: 0;
   border-radius: 999px;
   padding: 12px 22px;
@@ -743,7 +780,10 @@ body {
 }
 
 .game-over-restart {
-  margin-top: 10px;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%);
   border: 0;
   border-radius: 999px;
   padding: 12px 22px;

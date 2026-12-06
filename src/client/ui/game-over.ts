@@ -1,4 +1,8 @@
 import type { PlayStore } from '../../shared/play/session';
+import { rarityMultiplier } from '../../shared/words/rarity';
+import { pinToCursor } from './pin-cursor';
+import { highestScoredPlayed, longestPlayed, playedWords, type PlayedWord } from './played';
+import { currentWpm } from './wpm';
 
 export function mountGameOver(root: HTMLElement, store: PlayStore): void {
   const screen = document.createElement('div');
@@ -9,6 +13,8 @@ export function mountGameOver(root: HTMLElement, store: PlayStore): void {
   title.textContent = 'Game over';
 
   const summary = document.createElement('p');
+  const highlights = document.createElement('div');
+  highlights.className = 'game-over-highlights';
 
   const again = document.createElement('button');
   again.type = 'button';
@@ -17,8 +23,9 @@ export function mountGameOver(root: HTMLElement, store: PlayStore): void {
   again.addEventListener('click', () => {
     store.restart();
   });
+  pinToCursor(again);
 
-  screen.append(title, summary, again);
+  screen.append(title, summary, highlights, again);
   root.append(screen);
 
   let shown = false;
@@ -26,11 +33,78 @@ export function mountGameOver(root: HTMLElement, store: PlayStore): void {
     const snapshot = store.get();
     const over = snapshot.status === 'over';
     screen.hidden = !over;
-    summary.textContent = `Level ${snapshot.wave} · Score ${snapshot.score}`;
+    summary.textContent = `Level ${snapshot.wave}`;
+    paintHighlights(highlights, snapshot.score);
     if (over && !shown) again.focus();
     shown = over;
   };
 
   store.subscribe(render);
   render();
+}
+
+function paintHighlights(highlights: HTMLElement, score: number): void {
+  const words = playedWords();
+  const longest = longestPlayed(words);
+  const best = highestScoredPlayed(words);
+  const wpm = currentWpm();
+  const next = [
+    longest ? `Longest ${longest.word} ${longest.points}` : '',
+    best ? `Highest ${best.word} ${best.points} ${rarityMultiplier(best.word)}` : '',
+    `Score ${score}`,
+    `Words Typed ${words.length}`,
+    `Words Per Minute (WPM) ${wpm}`,
+  ].join('\n');
+  if (highlights.dataset.shown === next) return;
+  highlights.dataset.shown = next;
+  highlights.replaceChildren();
+  if (longest) appendWord(highlights, 'Longest', longest, !best);
+  if (best) appendWord(highlights, 'Highest', best, true);
+  appendValue(highlights, 'Score', String(score));
+  appendValue(highlights, 'Words Typed', String(words.length));
+  appendValue(highlights, 'Words Per Minute (WPM)', String(wpm));
+}
+
+function appendWord(highlights: HTMLElement, label: string, entry: PlayedWord, split: boolean): void {
+  const cells = [category(label), wordPill(entry.word), value(String(entry.points))];
+  if (split) {
+    for (const cell of cells) cell.classList.add('is-split');
+  }
+  highlights.append(...cells);
+}
+
+function appendValue(highlights: HTMLElement, label: string, text: string): void {
+  const blank = document.createElement('span');
+  highlights.append(category(label), value(text), blank);
+}
+
+function category(label: string): HTMLElement {
+  const name = document.createElement('span');
+  name.className = 'game-over-label';
+  name.textContent = label;
+  return name;
+}
+
+function value(text: string): HTMLElement {
+  const figure = document.createElement('span');
+  figure.className = 'game-over-value';
+  figure.textContent = text;
+  return figure;
+}
+
+function wordPill(word: string): HTMLElement {
+  const pill = document.createElement('span');
+  pill.className = 'word-chip';
+  pill.textContent = word;
+  const multiplier = rarityMultiplier(word);
+  if (multiplier !== 1) pill.append(rarityMark(multiplier));
+  return pill;
+}
+
+function rarityMark(multiplier: 1.5 | 2 | 3): HTMLElement {
+  const mark = document.createElement('span');
+  const tier = multiplier === 1.5 ? 'is-uncommon' : multiplier === 2 ? 'is-rare' : 'is-epic';
+  mark.className = `rarity-badge ${tier}`;
+  mark.textContent = `×${multiplier}`;
+  return mark;
 }

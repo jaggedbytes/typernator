@@ -1,4 +1,5 @@
 import type { PlayStore } from '../../shared/play/session';
+import { beginPlayed } from './played';
 import { beginWpm, currentWpm, freezeWpm, pauseWpm, resumeWpm, subscribeWpm } from './wpm';
 
 export function mountHud(root: HTMLElement, store: PlayStore): void {
@@ -13,6 +14,7 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
     } else if (sawOver && snapshot.status === 'play') {
       sawOver = false;
       beginWpm();
+      beginPlayed();
     } else if (snapshot.status === 'bonus') {
       pauseWpm();
     } else if (snapshot.status === 'play') {

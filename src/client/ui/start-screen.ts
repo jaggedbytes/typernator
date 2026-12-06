@@ -1,3 +1,5 @@
+import { pinToCursor } from './pin-cursor';
+import { beginPlayed } from './played';
 import { beginWpm } from './wpm';
 
 let started = false;
@@ -99,6 +101,7 @@ export function mountStartScreen(root: HTMLElement): void {
     if (started) return;
     started = true;
     beginWpm();
+    beginPlayed();
     screen.hidden = true;
     window.removeEventListener('keydown', onKey, true);
   };
@@ -112,6 +115,7 @@ export function mountStartScreen(root: HTMLElement): void {
 
   start.addEventListener('click', begin);
   window.addEventListener('keydown', onKey, true);
+  pinToCursor(start);
 
   panel.append(title, tagline, controls, rules, start);
   screen.append(panel);
