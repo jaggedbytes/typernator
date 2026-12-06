@@ -83,6 +83,19 @@ export function bankHealthForLevel(level: number): number {
   return Math.min(BANK_HP_MAX, BANK_HP_START * Math.max(1, level));
 }
 
+/** Figures to show for a clear that has not landed yet. A heal at 100 does not raise the maximum. */
+export function previewedBankHealth(
+  bankHp: number,
+  bankMaxHp: number,
+  nextMaxHp: number,
+  pending: number
+): { hp: number; max: number } {
+  const gain = Math.max(0, pending);
+  const ceiling = Math.max(bankMaxHp, nextMaxHp);
+  const max = Math.min(ceiling, bankMaxHp + gain);
+  return { hp: Math.min(max, Math.max(0, bankHp + gain)), max };
+}
+
 /** Health regained when the round ends. After the bank reaches 100, each clear restores 10. */
 export function bankRestoreForClear(snapshot: PlaySnapshot): number {
   const raised = bankHealthForLevel(snapshot.wave + 1) - snapshot.bankMaxHp;

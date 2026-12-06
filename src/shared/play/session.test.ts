@@ -26,6 +26,8 @@ import {
   FORM_SECONDS,
   FORM_SETTLE_SECONDS,
   pendingBankDamage,
+  bankHealthForLevel,
+  previewedBankHealth,
   blockCount,
   blocksForLevel,
   createPlayStore,
@@ -1128,6 +1130,10 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
   assert.equal(approach(nearlyFull, BONUS_SECONDS).snapshot.bankHp, 100);
   const alreadyFull = releaseBonus(startReadyRound({ ...createSnapshot(1, 10), blocks: [] }));
   assert.equal(approach(alreadyFull, BONUS_SECONDS).snapshot.bankHp, 100);
+
+  assert.deepEqual(previewedBankHealth(80, 100, bankHealthForLevel(11), 10), { hp: 90, max: 100 });
+  assert.deepEqual(previewedBankHealth(95, 100, 100, 5), { hp: 100, max: 100 });
+  assert.deepEqual(previewedBankHealth(40, 50, 60, 10), { hp: 50, max: 60 });
 
   const capped = createSnapshot(1, 10);
   assert.equal(capped.bankHp, 100);

@@ -1,5 +1,7 @@
 import {
+  bankHealthForLevel,
   bankRestoreForClear,
+  previewedBankHealth,
   BONUS_SECONDS,
   HIT_HOLD_SECONDS,
   pendingBankDamage,
@@ -103,8 +105,14 @@ export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void
     return;
   }
   syncHealthPreview(snapshot);
-  const shownHp = snapshot.bankHp + healthPreview;
-  const shownMax = snapshot.bankMaxHp + healthPreview;
+  const previewed = previewedBankHealth(
+    snapshot.bankHp,
+    snapshot.bankMaxHp,
+    bankHealthForLevel(snapshot.wave + 1),
+    healthPreview
+  );
+  const shownHp = previewed.hp;
+  const shownMax = previewed.max;
   const figure = value.querySelector('.bank-health-figure');
   const healthText = `${Math.max(0, shownHp)} / ${Math.max(0, shownMax)}`;
   if (figure instanceof HTMLElement) figure.textContent = healthText;
@@ -138,7 +146,7 @@ export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void
   health.setAttribute('aria-valuenow', String(shownHp));
   health.style.setProperty('--threat', opacity.toFixed(3));
   fill.style.width = `${Math.round(ratio * 100)}%`;
-  fill.style.background = ratio > 0.5 ? '#1a7f45' : ratio > 0.25 ? '#ffc857' : '#ff4d4d';
+  fill.style.background = ratio > 0.5 ? '#1a7f45' : ratio > 0.25 ? '#8a5a00' : '#ff4d4d';
   threat.style.left = `${Math.max(0, ratio - loss) * 100}%`;
   threat.style.width = `${loss * 100}%`;
   threat.style.opacity = opacity.toFixed(3);
