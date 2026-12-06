@@ -271,6 +271,7 @@ body {
   font-family: ui-monospace, 'Cascadia Code', monospace;
   font-size: 16px;
   font-weight: 700;
+  line-height: 1;
   letter-spacing: 0.04em;
   color: #fff6d8;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);

@@ -106,14 +106,16 @@ export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void
   const shownHp = snapshot.bankHp + healthPreview;
   const shownMax = snapshot.bankMaxHp + healthPreview;
   const figure = value.querySelector('.bank-health-figure');
-  if (figure instanceof HTMLElement) figure.textContent = String(shownHp);
-  else value.textContent = String(shownHp);
+  const healthText = `${Math.max(0, shownHp)} / ${Math.max(0, shownMax)}`;
+  if (figure instanceof HTMLElement) figure.textContent = healthText;
+  else value.textContent = healthText;
   if (lastShownHp !== null && shownHp < lastShownHp) onHealthLoss?.(shownHp - lastShownHp);
   lastShownHp = shownHp;
   if (snapshot.status === 'bonus') {
     const max = snapshot.bonusMax > 0 ? snapshot.bonusMax : BONUS_SECONDS;
     const elapsed = max - snapshot.bonus;
     const ratio = Math.min(1, Math.max(0, elapsed / max));
+    if (figure instanceof HTMLElement) figure.style.color = ratio > 0.5 ? '#171a22' : '';
     health.classList.add('is-bonus');
     health.setAttribute('aria-label', 'Next level');
     health.setAttribute('aria-valuemax', String(max));
@@ -129,6 +131,7 @@ export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void
   const ratio = Math.max(0, shownHp) / max;
   const loss = Math.min(shownHp, pending) / max;
   const opacity = pending === 0 ? 0 : Math.min(1, pending / max);
+  if (figure instanceof HTMLElement) figure.style.color = '';
   health.classList.remove('is-bonus');
   health.setAttribute('aria-label', 'Word bank health');
   health.setAttribute('aria-valuemax', String(shownMax));
@@ -157,7 +160,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   healthValue.className = 'bank-health-value';
   const healthFigure = document.createElement('span');
   healthFigure.className = 'bank-health-figure';
-  healthFigure.textContent = String(store.get().bankHp);
+  healthFigure.textContent = `${store.get().bankHp} / ${store.get().bankMaxHp}`;
   healthValue.append(healthFigure);
   health.append(healthFill, healthThreat, healthValue);
 
