@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { FUSE_SECONDS, type Block, type PlaySnapshot } from '../../shared/play/session';
+import { blocksForLevel, FUSE_SECONDS, type Block, type PlaySnapshot } from '../../shared/play/session';
 import { SUPER_LENGTH } from '../../shared/words/pick-bank';
 import explodeSound from '../assets/explode.wav';
 import { playStore } from '../session';
@@ -19,6 +19,9 @@ const SCORE_PILL_HEIGHT = 16;
 const SCORE_PILL_GAP = 8;
 const SHAKE_SECONDS = 0.2;
 const OVERKILL_SHAKE_SECONDS = 0.34;
+const DOT_RADIUS = 7;
+const REVEAL_SECONDS = 0.48;
+const SETTLE_SECONDS = 0.12;
 
 type Shard = {
   x: number;
@@ -60,6 +63,12 @@ export class Game extends Phaser.Scene {
   private totals = new Map<number, Phaser.GameObjects.Text>();
   private hpLabels = new Map<number, Phaser.GameObjects.Text>();
   private prior = playStore.get();
+  private revealArmed = false;
+  private introArmed = true;
+  private revealUntil = 0;
+  private trackedWave = 0;
+  private introDot?: HTMLElement;
+  private introShown = false;
   private awaitClear = false;
   private sawDebris = false;
   private clearSince = 0;
@@ -94,6 +103,7 @@ export class Game extends Phaser.Scene {
       this.unsubscribe?.();
       this.unsubscribeHit?.();
       this.scale.off('resize', draw);
+      this.introDot?.remove();
     });
     draw();
   }
@@ -101,17 +111,23 @@ export class Game extends Phaser.Scene {
   override update(time: number) {
     const previous = this.lastTime || time;
     this.lastTime = time;
-    if (!hasStarted()) return;
+    const width = this.scale.width;
+    const height = this.scale.height;
+    const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 16;
+    const waiting = playStore.get();
+    if (!hasStarted() || waiting.status === 'over') {
+      this.drawBlocks(waiting, width, height, top);
+      return;
+    }
+    if (this.introArmed && waiting.status === 'play') this.armReveal();
     const dt = Math.min(0.05, (time - previous) / 1000);
-    const step = playStore.advance(dt);
+    const holding = waiting.status === 'play' && this.revealUntil > time;
+    const step = holding ? { snapshot: playStore.get(), breaches: [] } : playStore.advance(dt);
     let snapshot = step.snapshot;
     if (snapshot.status === 'bonus' && snapshot.lastShot.length > 0) {
       playStore.tuneBonus(measureReadySeconds(snapshot.lastShot));
       snapshot = playStore.get();
     }
-    const width = this.scale.width;
-    const height = this.scale.height;
-    const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 16;
     const bank = document.getElementById('word-bank');
     if (bank) paintBankHealth(bank, snapshot);
     paintVictoryWord(snapshot);
@@ -371,19 +387,60 @@ export class Game extends Phaser.Scene {
     });
   }
 
+  private syncReveal(snapshot: PlaySnapshot) {
+    const restarted = snapshot.status === 'play' && snapshot.wave < this.trackedWave;
+    if (snapshot.status === 'over') {
+      this.revealUntil = 0;
+      this.revealArmed = false;
+      this.introArmed = true;
+    } else if (restarted || (this.revealArmed && snapshot.status === 'play')) {
+      this.armReveal();
+    } else if (snapshot.status === 'bonus') {
+      this.revealArmed = true;
+    }
+    this.trackedWave = snapshot.wave;
+  }
+
+  private armReveal() {
+    if (this.revealUntil > this.lastTime) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const span = reduce ? 0 : (REVEAL_SECONDS + SETTLE_SECONDS) * 1000;
+    this.revealUntil = this.lastTime + span;
+    this.revealArmed = false;
+    this.introArmed = false;
+  }
+
+  private formProgress(snapshot: PlaySnapshot): number {
+    if (snapshot.status === 'bonus') return 0;
+    if (snapshot.status !== 'play' || this.revealUntil <= this.lastTime) return 1;
+    const elapsed = this.lastTime - (this.revealUntil - (REVEAL_SECONDS + SETTLE_SECONDS) * 1000);
+    return easeOut(Math.min(1, Math.max(0, elapsed / (REVEAL_SECONDS * 1000))));
+  }
+
   private drawBlocks(snapshot: PlaySnapshot, width: number, height: number, top: number) {
     const graphics = this.graphics;
     if (!graphics) return;
 
+    this.syncReveal(snapshot);
+    const intro = !hasStarted() || snapshot.status === 'over';
+    this.syncIntroDot(intro, width, height, top);
+    if (snapshot.status === 'over') {
+      this.clearPlayfield();
+      setActiveBlockAim(null);
+      return;
+    }
     graphics.clear();
 
+    const preview = snapshot.status === 'bonus';
+    const shown = preview ? blocksForLevel(snapshot.wave + 1) : snapshot.blocks;
+    const form = intro ? 0 : this.formProgress(snapshot);
     let nextAim: Aim | null = null;
-    snapshot.blocks.forEach((block, index) => {
+    shown.forEach((block, index) => {
       const progress = Math.min(1, Math.max(0, block.progress));
       const center = rainCenter(block.lane, block.columns, progress, width, height, top);
       const x = center.x - BLOCK_WIDTH / 2;
       const y = center.y - BLOCK_HEIGHT / 2;
-      const playing = snapshot.status === 'play' && !block.doomed;
+      const playing = snapshot.status === 'play' && !intro && !block.doomed;
       const aimed = playing && (snapshot.letterLength === SUPER_LENGTH || index === snapshot.aim);
       if (aimed) {
         nextAim = {
@@ -397,22 +454,96 @@ export class Game extends Phaser.Scene {
       }
       rememberBlockBottom(block.id, center.x, center.y + BLOCK_HEIGHT / 2, width, height);
       const sway = this.shakeOffset(block.id);
-      this.drawBlock(graphics, block, x + sway.x, y + sway.y, aimed);
+      if (form >= 1) this.drawBlock(graphics, block, x + sway.x, y + sway.y, aimed);
+      else this.drawForming(graphics, block, x + sway.x, y + sway.y, form, aimed);
       this.paintTotal(block, x + sway.x, y + sway.y);
-      this.paintHp(block, x + sway.x, y + sway.y);
+      this.paintHp(block, x + sway.x, y + sway.y, form);
     });
     for (const [id, label] of this.totals) {
-      if (snapshot.blocks.some((block) => block.id === id)) continue;
+      if (shown.some((block) => block.id === id)) continue;
       label.destroy();
       this.totals.delete(id);
     }
     for (const [id, label] of this.hpLabels) {
-      if (snapshot.blocks.some((block) => block.id === id)) continue;
+      if (shown.some((block) => block.id === id)) continue;
       label.destroy();
       this.hpLabels.delete(id);
     }
     this.drawShards(graphics);
-    setActiveBlockAim(snapshot.status === 'play' ? nextAim : null);
+    setActiveBlockAim(snapshot.status === 'play' && !intro ? nextAim : null);
+  }
+
+  private clearPlayfield() {
+    this.graphics?.clear();
+    this.shards = [];
+    for (const label of this.hpLabels.values()) label.setVisible(false);
+    for (const label of this.totals.values()) label.setVisible(false);
+  }
+
+  private syncIntroDot(show: boolean, width: number, height: number, top: number) {
+    const dot = this.introDot ?? this.createIntroDot();
+    if (!dot) return;
+    if (!show) {
+      if (!this.introShown) return;
+      this.introShown = false;
+      dot.classList.remove('is-shown');
+      dot.hidden = true;
+      return;
+    }
+    if (!this.placeIntroDot(dot, width, height, top)) return;
+    dot.hidden = false;
+    if (this.introShown) return;
+    dot.classList.remove('is-shown');
+    void dot.offsetWidth;
+    dot.classList.add('is-shown');
+    this.introShown = true;
+  }
+
+  private createIntroDot(): HTMLElement | undefined {
+    const host = document.getElementById('app');
+    const opening = blocksForLevel(1)[0];
+    if (!host || !opening) return undefined;
+    const dot = document.createElement('div');
+    dot.className = 'level-preview';
+    dot.hidden = true;
+    dot.setAttribute('aria-hidden', 'true');
+    const mark = document.createElement('span');
+    mark.className = 'level-preview-dot';
+    const hp = document.createElement('span');
+    hp.className = 'level-preview-hp';
+    hp.textContent = String(opening.hp);
+    dot.append(mark, hp);
+    host.append(dot);
+    this.introDot = dot;
+    return dot;
+  }
+
+  private placeIntroDot(dot: HTMLElement, width: number, height: number, top: number): boolean {
+    const opening = blocksForLevel(1)[0];
+    const canvas = document.querySelector('#game-container canvas');
+    const app = document.getElementById('app');
+    if (!opening || !(canvas instanceof HTMLCanvasElement) || !app || width === 0 || height === 0) return false;
+    const center = rainCenter(opening.lane, opening.columns, 0, width, height, top);
+    const bounds = canvas.getBoundingClientRect();
+    const host = app.getBoundingClientRect();
+    const scale = bounds.width / width;
+    const radius = DOT_RADIUS * scale;
+    const mark = dot.querySelector('.level-preview-dot');
+    const hp = dot.querySelector('.level-preview-hp');
+    if (mark instanceof HTMLElement) {
+      mark.style.width = `${radius * 2}px`;
+      mark.style.height = `${radius * 2}px`;
+    }
+    if (hp instanceof HTMLElement) {
+      hp.style.marginTop = `${7 * scale}px`;
+      hp.style.fontSize = `${18 * scale}px`;
+    }
+    const x = bounds.left - host.left + (center.x / width) * bounds.width;
+    const y = bounds.top - host.top + (center.y / height) * bounds.height;
+    dot.style.left = `${x}px`;
+    dot.style.top = `${y}px`;
+    dot.style.transform = `translate(-50%, ${-radius}px)`;
+    return true;
   }
 
   private shakeOffset(id: number): { x: number; y: number } {
@@ -436,6 +567,29 @@ export class Game extends Phaser.Scene {
       graphics.fillRect(-shard.w / 2, -shard.h / 2, shard.w, shard.h);
       graphics.restore();
     }
+  }
+
+  private drawForming(
+    graphics: Phaser.GameObjects.Graphics,
+    block: Block,
+    x: number,
+    y: number,
+    form: number,
+    aimed: boolean
+  ) {
+    const cx = x + BLOCK_WIDTH / 2;
+    const cy = y + BLOCK_HEIGHT / 2;
+    const width = DOT_RADIUS * 2 + (BLOCK_WIDTH - DOT_RADIUS * 2) * form;
+    const height = DOT_RADIUS * 2 + (BLOCK_HEIGHT - DOT_RADIUS * 2) * form;
+    const fill = mixColor(0xffffff, aimed ? 0xd85a4a : 0xffc857, form);
+    graphics.fillStyle(fill, 1);
+    graphics.fillRoundedRect(cx - width / 2, cy - height / 2, width, height, DOT_RADIUS * (1 - form));
+    if (form <= 0) return;
+    const remain = block.maxHp === 0 ? 0 : block.hp / block.maxHp;
+    const barWidth = Math.round(Math.max(0, width - 12) * remain);
+    if (barWidth <= 0) return;
+    graphics.fillStyle(0x14171f, form);
+    graphics.fillRect(cx - width / 2 + 6, cy + height / 2 - 9, barWidth, 4);
   }
 
   private drawBlock(graphics: Phaser.GameObjects.Graphics, block: Block, x: number, y: number, aimed: boolean) {
@@ -490,7 +644,7 @@ export class Game extends Phaser.Scene {
     label.setPosition(x + BLOCK_WIDTH / 2, y - SCORE_PILL_GAP - SCORE_PILL_HEIGHT / 2);
   }
 
-  private paintHp(block: Block, x: number, y: number) {
+  private paintHp(block: Block, x: number, y: number, form: number) {
     const current = this.hpLabels.get(block.id);
     const label =
       current ??
@@ -499,13 +653,17 @@ export class Game extends Phaser.Scene {
           fontFamily: 'ui-monospace, Cascadia Code, monospace',
           fontSize: '18px',
           fontStyle: 'bold',
-          color: '#14171f',
+          color: '#ffffff',
         })
         .setOrigin(0.5, 0.5)
         .setDepth(2);
     if (!current) this.hpLabels.set(block.id, label);
+    label.setVisible(true);
+    const cy = y + BLOCK_HEIGHT / 2;
+    const under = cy + DOT_RADIUS + 16;
     label.setText(String(Math.max(0, block.hp)));
-    label.setPosition(x + BLOCK_WIDTH / 2, y + BLOCK_HEIGHT / 2);
+    label.setPosition(x + BLOCK_WIDTH / 2, under + (cy - under) * form);
+    label.setColor(hexColor(mixColor(0xffffff, 0x14171f, form)));
   }
 
   private drawCaret(graphics: Phaser.GameObjects.Graphics, x: number, y: number) {
@@ -516,6 +674,23 @@ export class Game extends Phaser.Scene {
     graphics.fillStyle(0xfff6d8, 1);
     graphics.fillTriangle(tipX - 8.8, tipY - 6.4, tipX - 8.8, tipY + 6.4, tipX, tipY);
   }
+}
+
+function easeOut(t: number): number {
+  return 1 - (1 - t) ** 3;
+}
+
+function mixColor(from: number, to: number, t: number): number {
+  const channel = (shift: number) => {
+    const start = (from >> shift) & 255;
+    const end = (to >> shift) & 255;
+    return Math.round(start + (end - start) * t);
+  };
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+}
+
+function hexColor(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
 }
 
 function rainCenter(lane: number, columns: number, progress: number, width: number, height: number, top: number) {

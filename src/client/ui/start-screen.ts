@@ -35,7 +35,7 @@ export function mountStartScreen(root: HTMLElement): void {
   controls.className = 'start-controls';
   const controlLines: { label: string; keys: Piece[] }[] = [
     {
-      label: 'Target block:',
+      label: 'Target Block:',
       keys: [
         key('←', 'Left arrow'),
         ' / ',
@@ -49,11 +49,11 @@ export function mountStartScreen(root: HTMLElement): void {
       ],
     },
     {
-      label: 'Submit word:',
+      label: 'Submit Word:',
       keys: [key('Space', 'Space', true), ' / ', key('Enter')],
     },
     {
-      label: 'Switch modes:',
+      label: 'Switch Modes:',
       keys: [key('<', 'Less than'), ' / ', key(',', 'Comma'), ', ', key('>', 'Greater than'), ' / ', key('.', 'Period')],
     },
   ];

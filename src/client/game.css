@@ -422,7 +422,7 @@ body {
 
 .nav-item.is-selected {
   border-color: transparent;
-  background: #ffc857;
+  background: #ffffff;
   color: #171a22;
 }
 
@@ -681,7 +681,10 @@ body {
 }
 
 .start-game {
-  align-self: flex-start;
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
   border: 0;
   border-radius: 999px;
   padding: 12px 22px;
@@ -692,6 +695,39 @@ body {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+.level-preview {
+  position: absolute;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 480ms ease;
+}
+
+.level-preview.is-shown {
+  opacity: 1;
+}
+
+.level-preview-dot {
+  border-radius: 50%;
+  background: #fff;
+}
+
+.level-preview-hp {
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .level-preview {
+    transition: none;
+  }
 }
 
 .game-over-restart {
