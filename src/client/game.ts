@@ -7,13 +7,14 @@ import { playStore } from './session';
 import { seedFromDay } from '../shared/words/pick-bank';
 import { dateFromUtcDay, utcDay } from '../shared/daily';
 import { beginFaults } from './ui/faults';
-import { beginPlayed, longestPlayed, playedWords } from './ui/played';
+import { beginPlayed, longestPlayed, mostScoredPlayed, playedWords } from './ui/played';
 import { currentElapsedMs, beginWpm } from './ui/wpm';
 import { recordDailyAttempt, recordDailyCompletion } from './daily-api';
 import { mountGameOver } from './ui/game-over';
 import { mountHud } from './ui/hud';
 import { mountStartScreen } from './ui/start-screen';
 import { mountArchive } from './ui/archive';
+import { mountLeaderboard } from './ui/leaderboard';
 import { mountGlossary } from './ui/glossary';
 import { mountVictoryWord } from './ui/victory-word';
 import { mountWordBank } from './ui/word-bank';
@@ -39,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const app = document.getElementById('app');
   const host = app ?? document.body;
   let activeDay = utcDay();
+  let dailyAttemptRequest: Promise<void> = Promise.resolve();
 
   const startDailyRun = () => {
     const date = dateFromUtcDay(activeDay);
@@ -47,20 +49,33 @@ document.addEventListener('DOMContentLoaded', () => {
     beginWpm();
     beginPlayed();
     beginFaults();
-    void recordDailyAttempt(activeDay)
-      .then(() => window.dispatchEvent(new Event('daily-archive-changed')))
+    dailyAttemptRequest = recordDailyAttempt(activeDay)
+      .then(() => {
+        window.dispatchEvent(new Event('daily-archive-changed'));
+      })
       .catch((error: unknown) => console.error('Could not save daily attempt:', error));
   };
 
   if (app) {
     mountGameOver(app, playStore, startDailyRun, (snapshot) => {
-      const longest = longestPlayed(playedWords());
-      void recordDailyCompletion(activeDay, {
+      const words = playedWords();
+      const longest = longestPlayed(words);
+      const mvp = mostScoredPlayed(words);
+      const completedDay = activeDay;
+      const attemptRequest = dailyAttemptRequest;
+      const run = {
         score: snapshot.score,
         durationMs: currentElapsedMs(),
         longestWord: longest?.word ?? '',
-      })
-        .then(() => window.dispatchEvent(new Event('daily-archive-changed')))
+        mvpWord: mvp?.word ?? '',
+        wordsEntered: words.length,
+      };
+      void attemptRequest
+        .then(() => recordDailyCompletion(completedDay, run))
+        .then(() => {
+          window.dispatchEvent(new Event('daily-archive-changed'));
+          window.dispatchEvent(new Event('daily-leaderboard-changed'));
+        })
         .catch((error: unknown) => console.error('Could not save daily result:', error));
     });
   }
@@ -80,5 +95,6 @@ document.addEventListener('DOMContentLoaded', () => {
     activeDay = date;
     begin();
   });
+  mountLeaderboard(host, () => activeDay);
   new Game(config);
 });

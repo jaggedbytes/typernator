@@ -122,7 +122,10 @@ export class Game extends Phaser.Scene {
     const height = this.scale.height;
     const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 16;
     const waiting = playStore.get();
-    if (document.querySelector('.archive-dialog:not([hidden])')) {
+    if (
+      document.querySelector('.archive-dialog:not([hidden])') ||
+      document.querySelector('.leaderboard-dialog:not([hidden])')
+    ) {
       this.drawBlocks(waiting, width, height, top);
       return;
     }

@@ -2,7 +2,10 @@ export type DailyBestRun = {
   score: number;
   durationMs: number;
   longestWord: string;
+  mvpWord?: string;
   completedAt: number;
+  wordsEntered?: number;
+  attemptNumber?: number;
 };
 
 export type DailyArchiveEntry = {
@@ -18,6 +21,34 @@ export type DailyArchivePage = {
   hasOlder: boolean;
   hasNewer: boolean;
   entries: DailyArchiveEntry[];
+};
+
+export type DailyLeaderboardEntry = {
+  username: string;
+  snoovatarUrl: string | null;
+  score: number;
+  mvpWord: string;
+  attemptNumber: number | null;
+  durationMs: number;
+  wordsEntered: number | null;
+  wordsPerMinute: number | null;
+};
+
+export type DailyLeaderboardRun = Pick<DailyBestRun, 'score' | 'durationMs'> & {
+  mvpWord: string;
+  attemptNumber: number | null;
+  wordsEntered: number | null;
+  wordsPerMinute: number | null;
+};
+
+export type DailyLeaderboardRankedEntry = DailyLeaderboardEntry & {
+  rank: number;
+  additionalRun: DailyLeaderboardRun | null;
+};
+
+export type DailyLeaderboardResponse = {
+  entries: DailyLeaderboardEntry[];
+  currentPlayer: DailyLeaderboardRankedEntry | null;
 };
 
 export function utcDay(date = new Date()): string {

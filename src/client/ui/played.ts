@@ -34,8 +34,8 @@ export function longestPlayed(words: readonly PlayedWord[]): PlayedWord | undefi
   return longest;
 }
 
-/** The highest-scoring word, when that word carried a rarity multiplier. */
-export function highestScoredPlayed(words: readonly PlayedWord[]): PlayedWord | undefined {
+/** The highest-point word, including common words. */
+export function mostScoredPlayed(words: readonly PlayedWord[]): PlayedWord | undefined {
   let best: PlayedWord | undefined;
   for (const entry of words) {
     if (!best || entry.points > best.points) {
@@ -44,6 +44,12 @@ export function highestScoredPlayed(words: readonly PlayedWord[]): PlayedWord | 
     }
     if (entry.points === best.points && rarityMultiplier(entry.word) > rarityMultiplier(best.word)) best = entry;
   }
+  return best;
+}
+
+/** The highest-scoring word, when that word carried a rarity multiplier. */
+export function highestScoredPlayed(words: readonly PlayedWord[]): PlayedWord | undefined {
+  const best = mostScoredPlayed(words);
   if (!best || rarityMultiplier(best.word) === 1) return undefined;
   return best;
 }

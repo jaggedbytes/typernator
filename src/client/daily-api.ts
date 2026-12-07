@@ -1,12 +1,28 @@
-import type { DailyArchiveEntry, DailyArchivePage, DailyBestRun } from '../shared/daily';
+import type {
+  DailyArchiveEntry,
+  DailyArchivePage,
+  DailyBestRun,
+  DailyLeaderboardEntry,
+  DailyLeaderboardRankedEntry,
+  DailyLeaderboardResponse,
+  DailyLeaderboardRun,
+} from '../shared/daily';
 
-export type DailyRunSubmission = Pick<DailyBestRun, 'score' | 'durationMs' | 'longestWord'>;
+export type DailyRunSubmission = Pick<DailyBestRun, 'score' | 'durationMs' | 'longestWord' | 'mvpWord' | 'wordsEntered'>;
 
 export async function loadDailyArchive(page: number): Promise<DailyArchivePage> {
   const response = await fetch(`/api/daily/archive?page=${page}`);
   if (!response.ok) throw new Error(await errorMessage(response));
   const payload: unknown = await response.json();
   if (!isDailyArchivePage(payload)) throw new Error('The archive response was invalid.');
+  return payload;
+}
+
+export async function loadDailyLeaderboard(date: string): Promise<DailyLeaderboardResponse> {
+  const response = await fetch(`/api/daily/leaderboard?date=${encodeURIComponent(date)}`);
+  if (!response.ok) throw new Error(await errorMessage(response));
+  const payload: unknown = await response.json();
+  if (!isDailyLeaderboardResponse(payload)) throw new Error('The leaderboard response was invalid.');
   return payload;
 }
 
@@ -50,6 +66,46 @@ function isDailyArchivePage(value: unknown): value is DailyArchivePage {
     !('entries' in value) || !Array.isArray(value.entries)
   ) return false;
   return value.entries.every(isDailyArchiveEntry);
+}
+
+function isDailyLeaderboardResponse(value: unknown): value is DailyLeaderboardResponse {
+  if (typeof value !== 'object' || value === null) return false;
+  return (
+    'entries' in value && Array.isArray(value.entries) && value.entries.every(isDailyLeaderboardEntry) &&
+    'currentPlayer' in value && (value.currentPlayer === null || isDailyLeaderboardRankedEntry(value.currentPlayer))
+  );
+}
+
+function isDailyLeaderboardRankedEntry(value: unknown): value is DailyLeaderboardRankedEntry {
+  return (
+    isDailyLeaderboardEntry(value) && 'rank' in value &&
+    typeof value.rank === 'number' && Number.isSafeInteger(value.rank) && value.rank > 0 &&
+    'additionalRun' in value && (value.additionalRun === null || isDailyLeaderboardRun(value.additionalRun))
+  );
+}
+
+function isDailyLeaderboardRun(value: unknown): value is DailyLeaderboardRun {
+  if (typeof value !== 'object' || value === null) return false;
+  return 'score' in value && typeof value.score === 'number' &&
+    'mvpWord' in value && typeof value.mvpWord === 'string' &&
+    'durationMs' in value && typeof value.durationMs === 'number' &&
+    'wordsEntered' in value && (typeof value.wordsEntered === 'number' || value.wordsEntered === null) &&
+    'attemptNumber' in value && (value.attemptNumber === null || (typeof value.attemptNumber === 'number' && Number.isSafeInteger(value.attemptNumber) && value.attemptNumber >= 1)) &&
+    'wordsPerMinute' in value && (typeof value.wordsPerMinute === 'number' || value.wordsPerMinute === null);
+}
+
+function isDailyLeaderboardEntry(value: unknown): value is DailyLeaderboardEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  return (
+    'username' in value && typeof value.username === 'string' &&
+    'snoovatarUrl' in value && (typeof value.snoovatarUrl === 'string' || value.snoovatarUrl === null) &&
+    'score' in value && typeof value.score === 'number' &&
+    'mvpWord' in value && typeof value.mvpWord === 'string' &&
+    'attemptNumber' in value && (value.attemptNumber === null || (typeof value.attemptNumber === 'number' && Number.isSafeInteger(value.attemptNumber) && value.attemptNumber >= 1)) &&
+    'durationMs' in value && typeof value.durationMs === 'number' &&
+    'wordsEntered' in value && (typeof value.wordsEntered === 'number' || value.wordsEntered === null) &&
+    'wordsPerMinute' in value && (typeof value.wordsPerMinute === 'number' || value.wordsPerMinute === null)
+  );
 }
 
 function isDailyArchiveEntry(value: unknown): value is DailyArchiveEntry {

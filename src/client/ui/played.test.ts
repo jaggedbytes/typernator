@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { highestScoredPlayed, longestPlayed, type PlayedWord } from './played.ts';
+import { highestScoredPlayed, longestPlayed, mostScoredPlayed, type PlayedWord } from './played.ts';
 import { wordPoints } from '../../shared/words/rarity.ts';
 
 function played(word: string): PlayedWord {
@@ -16,6 +16,7 @@ test('the longest word is the one with the most letters', () => {
 test('the highest scored word is hidden when it has no multiplier', () => {
   const words = [played('cat'), played('peer'), played('intelligence')];
   assert.equal(highestScoredPlayed(words), undefined);
+  assert.equal(mostScoredPlayed(words)?.word, 'intelligence');
 });
 
 test('the highest scored word keeps a rarity multiplier', () => {
