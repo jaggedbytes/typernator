@@ -1,12 +1,14 @@
 import { Hono } from 'hono';
 import type { OnAppInstallRequest, TriggerResponse } from '@devvit/web/shared';
-import { context } from '@devvit/web/server';
+import { context, redis } from '@devvit/web/server';
+import { utcDay } from '../../shared/daily';
 import { createPost } from '../core/post';
 
 export const triggers = new Hono();
 
 triggers.post('/on-app-install', async (c) => {
   try {
+    await redis.hSetNX('typernator:meta', 'dailyInstallDay', utcDay());
     const post = await createPost();
     const input = await c.req.json<OnAppInstallRequest>();
 

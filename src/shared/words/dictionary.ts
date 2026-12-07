@@ -9,6 +9,9 @@ import { EPIC_WORDS, RARE_EXTRAS, UNCOMMON_EXTRAS } from './obscure';
  * Obscure, uncommon, and rare extras live in obscure.ts. Every entry is lowercase
  * a-z. Whole words on the LDNOOBW English list were checked and excluded. The game
  * offers lengths 3 through 12.
+ *
+ * This bundled pool feeds daily seeded runs. Version it before changing words or
+ * selection rules so past dates can keep their original challenge pool.
  */
 const EVERYDAY_WORDS: readonly string[] = `
 act

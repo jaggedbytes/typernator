@@ -762,7 +762,7 @@ export type PlayStore = {
   tuneBonus: (seconds: number) => void;
   cycleAim: (direction?: -1 | 1) => void;
   advance: (dt: number) => ApproachStep;
-  restart: () => void;
+  restart: (seed?: number) => void;
   shuffle: () => void;
   superShuffle: () => void;
   returnToSurge: () => void;
@@ -835,8 +835,8 @@ export function createPlayStore(seed: number, nextSeed: () => number = randomSee
       else snapshot = next;
       return step;
     },
-    restart() {
-      currentSeed = nextSeed();
+    restart(seed) {
+      currentSeed = seed ?? nextSeed();
       publish(createSnapshot(currentSeed));
     },
     shuffle() {

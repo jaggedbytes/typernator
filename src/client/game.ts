@@ -4,9 +4,16 @@ import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
 import { Preloader } from './scenes/Preloader';
 import { playStore } from './session';
+import { seedFromDay } from '../shared/words/pick-bank';
+import { dateFromUtcDay, utcDay } from '../shared/daily';
+import { beginFaults } from './ui/faults';
+import { beginPlayed, longestPlayed, playedWords } from './ui/played';
+import { currentElapsedMs, beginWpm } from './ui/wpm';
+import { recordDailyAttempt, recordDailyCompletion } from './daily-api';
 import { mountGameOver } from './ui/game-over';
 import { mountHud } from './ui/hud';
 import { mountStartScreen } from './ui/start-screen';
+import { mountArchive } from './ui/archive';
 import { mountGlossary } from './ui/glossary';
 import { mountVictoryWord } from './ui/victory-word';
 import { mountWordBank } from './ui/word-bank';
@@ -30,7 +37,34 @@ const config: Phaser.Types.Core.GameConfig = {
 
 document.addEventListener('DOMContentLoaded', () => {
   const app = document.getElementById('app');
-  if (app) mountGameOver(app, playStore);
+  const host = app ?? document.body;
+  let activeDay = utcDay();
+
+  const startDailyRun = () => {
+    const date = dateFromUtcDay(activeDay);
+    if (!date) return;
+    playStore.restart(seedFromDay(date));
+    beginWpm();
+    beginPlayed();
+    beginFaults();
+    void recordDailyAttempt(activeDay)
+      .then(() => window.dispatchEvent(new Event('daily-archive-changed')))
+      .catch((error: unknown) => console.error('Could not save daily attempt:', error));
+  };
+
+  if (app) {
+    mountGameOver(app, playStore, startDailyRun, (snapshot) => {
+      const longest = longestPlayed(playedWords());
+      void recordDailyCompletion(activeDay, {
+        score: snapshot.score,
+        durationMs: currentElapsedMs(),
+        longestWord: longest?.word ?? '',
+      })
+        .then(() => window.dispatchEvent(new Event('daily-archive-changed')))
+        .catch((error: unknown) => console.error('Could not save daily result:', error));
+    });
+  }
+
   const hud = document.getElementById('hud');
   if (hud) mountHud(hud, playStore);
   const bank = document.getElementById('word-bank');
@@ -40,6 +74,11 @@ document.addEventListener('DOMContentLoaded', () => {
     mountVictoryWord(stage);
     mountGlossary(stage);
   }
-  mountStartScreen(app ?? document.body);
+
+  const begin = mountStartScreen(host, startDailyRun);
+  mountArchive(host, (date) => {
+    activeDay = date;
+    begin();
+  });
   new Game(config);
 });

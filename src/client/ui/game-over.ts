@@ -1,4 +1,4 @@
-import type { PlayStore } from '../../shared/play/session';
+import type { PlaySnapshot, PlayStore } from '../../shared/play/session';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import startSound from '../assets/start.wav';
 import { currentFaults, totalScore } from './faults';
@@ -9,7 +9,12 @@ import { currentWpm } from './wpm';
 
 primeSound(startSound);
 
-export function mountGameOver(root: HTMLElement, store: PlayStore): void {
+export function mountGameOver(
+  root: HTMLElement,
+  store: PlayStore,
+  onRestart: () => void,
+  onComplete: (snapshot: PlaySnapshot) => void
+): void {
   const screen = document.createElement('div');
   screen.className = 'game-over';
   screen.hidden = true;
@@ -27,7 +32,7 @@ export function mountGameOver(root: HTMLElement, store: PlayStore): void {
   again.textContent = 'Play again';
   again.addEventListener('click', () => {
     playSound(startSound);
-    store.restart();
+    onRestart();
   });
   pinToCursor(again);
 
@@ -41,7 +46,10 @@ export function mountGameOver(root: HTMLElement, store: PlayStore): void {
     screen.hidden = !over;
     summary.textContent = `Level ${snapshot.wave}`;
     paintHighlights(highlights, snapshot.score);
-    if (over && !shown) again.focus();
+    if (over && !shown) {
+      again.focus();
+      onComplete(snapshot);
+    }
     shown = over;
   };
 

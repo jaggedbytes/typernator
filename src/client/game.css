@@ -652,6 +652,204 @@ body {
   text-transform: uppercase;
 }
 
+.archive-trigger {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 50;
+  border: 1px solid #4a5368;
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: #242a36;
+  color: #f4efe4;
+  font: 700 12px ui-monospace, 'Cascadia Code', monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.archive-trigger:hover,
+.archive-trigger:focus-visible,
+.archive-close:hover,
+.archive-close:focus-visible {
+  border-color: #f4efe4;
+  outline: none;
+}
+
+.archive-dialog {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 72%);
+}
+
+.archive-dialog[hidden] {
+  display: none;
+}
+
+.archive-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(34rem, 100%);
+  max-height: min(82vh, 720px);
+  padding: 32px;
+  overflow: hidden;
+  border: 1px solid #4a5368;
+  border-radius: 12px;
+  background: #1b202b;
+  box-shadow: 0 18px 60px rgb(0 0 0 / 45%);
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+}
+
+.archive-panel h2 {
+  margin: 0 80px 0 0;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.archive-date-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #c8c1b4;
+  font-size: 13px;
+}
+
+.archive-date {
+  border: 1px solid #4a5368;
+  border-radius: 6px;
+  padding: 7px 9px;
+  background: #10131a;
+  color: #f4efe4;
+  font: inherit;
+  color-scheme: dark;
+}
+
+.archive-status {
+  min-height: 1.2em;
+  margin: 0;
+  color: #ffcf80;
+  font-size: 12px;
+}
+
+.archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 80px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.archive-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.archive-page-button {
+  border: 1px solid #4a5368;
+  border-radius: 999px;
+  padding: 6px 11px;
+  background: #242a36;
+  color: #f4efe4;
+  font: 700 10px ui-monospace, 'Cascadia Code', monospace;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.archive-page-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.archive-page-label {
+  color: #c8c1b4;
+  font-size: 11px;
+}
+
+.archive-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  border: 1px solid #343b4c;
+  border-radius: 8px;
+  padding: 9px 11px;
+  background: #202633;
+  color: #f4efe4;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.archive-day:hover,
+.archive-day:focus-visible,
+.archive-day.is-selected,
+.archive-page-button:hover:not(:disabled),
+.archive-page-button:focus-visible {
+  border-color: #9ab3ff;
+  outline: none;
+}
+
+.archive-day-date {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.archive-day-summary {
+  color: #c8c1b4;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.archive-panel p {
+  margin: 0;
+  color: #c8c1b4;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.archive-play {
+  align-self: flex-end;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 16px;
+  background: #f4efe4;
+  color: #171a22;
+  font: 700 12px ui-monospace, 'Cascadia Code', monospace;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.archive-play:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.archive-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  border: 1px solid #4a5368;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #242a36;
+  color: #f4efe4;
+  font: 700 11px ui-monospace, 'Cascadia Code', monospace;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
 .start-tagline {
   margin: -10px 0 0;
   font-family: ui-monospace, 'Cascadia Code', monospace;

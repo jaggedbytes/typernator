@@ -1,9 +1,9 @@
 import startSound from '../assets/start.wav';
-import { beginFaults } from './faults';
+
 import { pinToCursor } from './pin-cursor';
-import { beginPlayed } from './played';
+
 import { playSound, primeSound } from './sound';
-import { beginWpm } from './wpm';
+
 
 primeSound(startSound);
 
@@ -23,7 +23,7 @@ export function hasStarted(): boolean {
   return started;
 }
 
-export function mountStartScreen(root: HTMLElement): void {
+export function mountStartScreen(root: HTMLElement, onBegin: () => void): () => void {
   const screen = document.createElement('div');
   screen.className = 'start-screen';
   screen.setAttribute('role', 'dialog');
@@ -134,17 +134,18 @@ export function mountStartScreen(root: HTMLElement): void {
   start.textContent = 'Start game';
 
   const begin = () => {
-    if (started) return;
-    started = true;
+    if (!started) {
+      started = true;
+      screen.hidden = true;
+      window.removeEventListener('keydown', onKey, true);
+    }
     playSound(startSound);
-    beginWpm();
-    beginPlayed();
-    beginFaults();
-    screen.hidden = true;
-    window.removeEventListener('keydown', onKey, true);
+    onBegin();
   };
 
   const onKey = (event: KeyboardEvent) => {
+    if (!(event.target instanceof Node) || !screen.contains(event.target)) return;
+    if (event.target instanceof HTMLButtonElement && event.target !== start) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     event.stopPropagation();
@@ -159,6 +160,7 @@ export function mountStartScreen(root: HTMLElement): void {
   screen.append(panel);
   root.append(screen);
   start.focus();
+  return begin;
 }
 
 function fillLine(item: HTMLElement, pieces: readonly Piece[]): void {
