@@ -116,10 +116,23 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
     }
   };
 
+  const positionDialog = () => {
+    if (mobileLeaderboard.matches) return;
+    const rootBounds = root.getBoundingClientRect();
+    const triggerBounds = trigger.getBoundingClientRect();
+    const top = triggerBounds.bottom - rootBounds.top + 12;
+    const desiredRight = rootBounds.right - triggerBounds.right;
+    const maxRight = Math.max(12, rootBounds.width - panel.getBoundingClientRect().width - 12);
+    const right = Math.max(12, Math.min(desiredRight, maxRight));
+    dialog.style.setProperty('--leaderboard-panel-top', `${top}px`);
+    dialog.style.setProperty('--leaderboard-panel-right', `${right}px`);
+  };
+
   const setOpen = (open: boolean) => {
     dialog.hidden = !open;
     for (const element of background) element.inert = open;
     if (open) {
+      positionDialog();
       activeDay = getActiveDay();
       titleDate.textContent = activeDay;
       pauseWpm('leaderboard');
@@ -133,6 +146,12 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
 
   trigger.addEventListener('click', () => setOpen(true));
   close.addEventListener('click', () => setOpen(false));
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) setOpen(false);
+  });
+  window.addEventListener('resize', () => {
+    if (!dialog.hidden && !mobileLeaderboard.matches) positionDialog();
+  });
   mobileLeaderboard.addEventListener('change', () => {
     if (!dialog.hidden) render();
   });
@@ -289,7 +308,7 @@ function createScoreLine(
   const scoreValue = document.createElement('span');
   scoreValue.className = 'leaderboard-score-value';
   scoreValue.setAttribute('aria-hidden', 'false');
-  scoreValue.textContent = String(score);
+  scoreValue.textContent = `Score: ${score}`;
 
   const desktopMvp = document.createElement('span');
   desktopMvp.className = 'leaderboard-mvp-inline';

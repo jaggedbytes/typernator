@@ -129,7 +129,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     older.disabled = loading || !hasOlder;
     pageLabel.textContent = `${page + 1} of ${totalPages}`;
     status.hidden = false;
-    status.textContent = status.dataset.message || `Word lists archived since ${formatDay(installDay)}.`;
+    status.textContent = status.dataset.message || `Word lists archived since ${formatDay(installDay)}`;
   };
 
   const refresh = async (requestedPage = page) => {
@@ -282,13 +282,12 @@ function createArchiveRow(
 
   const score = document.createElement('span');
   score.className = 'archive-score-value';
-  score.textContent = entry.best ? String(entry.best.score) : 'No completed run';
+  score.textContent = entry.best ? `Best Score: ${entry.best.score}` : 'No completed run';
 
   const stats = document.createElement('span');
   stats.className = 'archive-secondary-stats';
   stats.setAttribute('aria-hidden', 'true');
   if (entry.best) {
-    const attempts = `${entry.attempts} ${entry.attempts === 1 ? 'attempt' : 'attempts'}`;
     const wordsEntered = entry.best.wordsEntered;
     const words = wordsEntered === undefined ? '—' : String(wordsEntered);
     const wpm = wordsEntered === undefined
@@ -296,11 +295,15 @@ function createArchiveRow(
       : wordsEntered <= 0 || entry.best.durationMs <= 0
         ? '0'
         : String(Math.round((wordsEntered * 60_000) / entry.best.durationMs));
-    stats.textContent = `${attempts} · ${formatDuration(entry.best.durationMs)} · ${words} words · ${wpm} WPM`;
+    stats.textContent = `Attempt #${entry.best.attemptNumber ?? '—'}: ${formatDurationMinutes(entry.best.durationMs)} · ${words} words typed · ${wpm} WPM · (Total Attempts: ${entry.attempts})`;
   } else {
     stats.textContent = entry.attempts === 0 ? 'No attempts yet' : `${entry.attempts} attempts · No completed run`;
   }
-  scoreLine.append(score, stats);
+  const attempt = document.createElement('span');
+  attempt.className = 'archive-attempt';
+  attempt.setAttribute('aria-hidden', 'true');
+  attempt.textContent = 'Stats from Best Attempt';
+  scoreLine.append(score, attempt);
 
   const mvpLine = document.createElement('span');
   mvpLine.className = 'archive-mvp-line';
@@ -310,11 +313,7 @@ function createArchiveRow(
   const mvpWord = entry.best?.mvpWord || entry.best?.longestWord || '';
   appendArchiveMvp(mvp, mvpWord);
 
-  const attempt = document.createElement('span');
-  attempt.className = 'archive-attempt';
-  attempt.setAttribute('aria-hidden', 'true');
-  attempt.textContent = `Attempt #${entry.best?.attemptNumber ?? '—'}`;
-  mvpLine.append(mvp, attempt);
+  mvpLine.append(mvp, stats);
   select.append(date, scoreLine, mvpLine);
   select.addEventListener('click', onSelect);
   row.append(select);
@@ -391,8 +390,7 @@ function makeArchiveRowInteractive(
   row.addEventListener('click', toggleDetails);
 }
 
-function formatDuration(durationMs: number): string {
-  const seconds = Math.floor(durationMs / 1000);
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
+function formatDurationMinutes(durationMs: number): string {
+  const minutes = Number((durationMs / 60_000).toFixed(1));
+  return `${minutes} mins`;
 }

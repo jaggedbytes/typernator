@@ -902,7 +902,6 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 1.5em;
   color: #f4efe4;
   font-size: 14px;
   font-weight: 700;
@@ -922,6 +921,7 @@ body {
   font-size: 10px;
   font-weight: 500;
   line-height: 1.3;
+  margin-top: 8px;
   opacity: 0;
   pointer-events: none;
   transform: translateX(-18px);
@@ -950,11 +950,17 @@ body {
 }
 
 .archive-attempt {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   color: #ffcf80;
+  font-size: 10px;
   font-weight: 700;
+  line-height: 1.2;
   opacity: 0;
   transform: translateX(-18px);
 }
+
 
 .archive-day-toggle {
   display: inline-flex;
@@ -1044,9 +1050,6 @@ body {
   position: absolute;
   inset: 0;
   z-index: 60;
-  display: grid;
-  place-items: center;
-  padding: 20px;
   background: rgb(0 0 0 / 72%);
 }
 
@@ -1055,15 +1058,17 @@ body {
 }
 
 .leaderboard-panel {
-  position: relative;
+  position: absolute;
+  top: var(--leaderboard-panel-top, 56px);
+  right: var(--leaderboard-panel-right, 12px);
   display: flex;
   flex-direction: column;
   gap: 10px;
   box-sizing: border-box;
-  width: min(34rem, 100%);
-  max-height: min(88vh, 600px);
+  width: min(34rem, calc(100% - 24px));
+  max-height: min(600px, calc(100vh - var(--leaderboard-panel-top, 56px) - 24px));
   padding: 24px;
-  overflow: hidden;
+  overflow: auto;
   border: 1px solid #4a5368;
   border-radius: 12px;
   background: #1b202b;
@@ -1082,6 +1087,24 @@ body {
   margin-left: 8px;
   color: #ffcf80;
   font-size: 14px;
+}
+
+@media (min-width: 481px) {
+  .leaderboard-panel h2 {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-transform: none;
+  }
+
+  .leaderboard-title-date {
+    display: block;
+    margin-left: 0;
+  }
+
+  .leaderboard-list {
+    margin-top: 6px;
+  }
 }
 
 .leaderboard-status {
@@ -1336,6 +1359,19 @@ body {
     font-size: 18px;
   }
 
+  .archive-day {
+    height: 83px;
+    min-height: 83px;
+  }
+
+  .archive-day-select {
+    align-self: start;
+  }
+
+  .archive-day.is-loading {
+    height: 83px;
+    min-height: 83px;
+  }
 
   .archive-list {
     flex: 1 1 auto;
@@ -1353,12 +1389,17 @@ body {
   }
 
   .leaderboard-dialog {
+    display: grid;
     place-items: start center;
     overflow-y: auto;
     padding: 12px;
   }
 
   .leaderboard-panel {
+    position: relative;
+    top: auto;
+    right: auto;
+    width: min(34rem, 100%);
     height: 100%;
     max-height: none;
     padding: 16px;
