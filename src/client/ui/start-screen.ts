@@ -38,20 +38,21 @@ export function mountStartScreen(root: HTMLElement): void {
 
   const tagline = document.createElement('p');
   tagline.className = 'start-tagline';
-  tagline.textContent = 'Submit words, destroy blocks.';
+  tagline.textContent = 'Type words, destroy blocks.';
 
   const controls = document.createElement('ul');
   controls.className = 'start-controls';
+  const SPACE = '\u2001'
   const controlLines: { label: string; keys: Piece[] }[] = [
     {
       label: 'Target Block:',
       keys: [
-        key('←', 'Left arrow'),
-        ' / ',
+        'Left', SPACE,
+        key('→', 'Right arrow'), '/',
         key('Tab'),
-        ', ',
-        key('→', 'Right arrow'),
-        ' / ',
+        SPACE, SPACE,
+        'Right', SPACE,
+        key('←', 'Left arrow'), '/',
         key('Shift'),
         '+',
         key('Tab'),
@@ -59,11 +60,23 @@ export function mountStartScreen(root: HTMLElement): void {
     },
     {
       label: 'Submit Word:',
-      keys: [key('Space', 'Space', true), ' / ', key('Enter')],
+      keys: [
+        key('Space', 'Space', true), '/',
+        key('Enter')
+      ],
     },
     {
       label: 'Switch Modes:',
-      keys: [key('<', 'Less than'), ' / ', key(',', 'Comma'), ', ', key('>', 'Greater than'), ' / ', key('.', 'Period')],
+      keys: [
+        'Left', SPACE,
+        key('<', 'Less than'), '/',
+        key(',', 'Comma'),
+        SPACE, SPACE,
+        'Right', SPACE,
+        key('>', 'Greater than'),
+        '/',
+        key('.', 'Period')
+      ],
     },
   ];
   for (const line of controlLines) {
@@ -78,22 +91,40 @@ export function mountStartScreen(root: HTMLElement): void {
     controls.append(item);
   }
 
+  const tierClass: Record<string, string> = {
+    Surge: 'start-surge',
+    Super: 'start-super',
+  };
+  
+  const tierPattern = /(Surge|Super)/;
+  
+  function appendWithTiers(parent: HTMLElement, text: string) {
+    for (const part of text.split(tierPattern)) {
+      if (!part) continue;
+      const cls = tierClass[part];
+      if (cls) {
+        const span = document.createElement('span');
+        span.className = cls;
+        span.textContent = part;
+        parent.append(span);
+      } else {
+        parent.append(part);
+      }
+    }
+  }
+  
   const rules = document.createElement('ul');
   rules.className = 'start-rules';
-  const lines: { lead: string; rest: string }[] = [
-    { lead: '', rest: 'Clear the Word Bank list or level to earn a Surge.' },
-    { lead: 'Surge', rest: 'Longer words, harder hits. Clear list, earn a Super.' },
-    { lead: 'Super', rest: 'Surge words that hit every block.' },
+  
+  const lines = [
+    'Clear the Word Bank list or level to earn a Surge.',
+    'Surge: Longer words, harder hits. Clear list, earn a Super.',
+    'Super: Surge words that hit every block.',
   ];
+  
   for (const line of lines) {
     const item = document.createElement('li');
-    if (line.lead) {
-      const name = document.createElement('span');
-      name.className = line.lead === 'Super' ? 'start-super' : 'start-surge';
-      name.textContent = `${line.lead}: `;
-      item.append(name);
-    }
-    item.append(line.rest);
+    appendWithTiers(item, line);
     rules.append(item);
   }
 
