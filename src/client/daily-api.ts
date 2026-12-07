@@ -10,8 +10,8 @@ import type {
 
 export type DailyRunSubmission = Pick<DailyBestRun, 'score' | 'durationMs' | 'longestWord' | 'mvpWord' | 'wordsEntered'>;
 
-export async function loadDailyArchive(page: number): Promise<DailyArchivePage> {
-  const response = await fetch(`/api/daily/archive?page=${page}`);
+export async function loadDailyArchive(page: number, pageSize: 4 | 7): Promise<DailyArchivePage> {
+  const response = await fetch(`/api/daily/archive?page=${page}&pageSize=${pageSize}`);
   if (!response.ok) throw new Error(await errorMessage(response));
   const payload: unknown = await response.json();
   if (!isDailyArchivePage(payload)) throw new Error('The archive response was invalid.');
@@ -61,6 +61,7 @@ function isDailyArchivePage(value: unknown): value is DailyArchivePage {
     !('installDay' in value) || typeof value.installDay !== 'string' ||
     !('today' in value) || typeof value.today !== 'string' ||
     !('page' in value) || typeof value.page !== 'number' ||
+    !('totalPages' in value) || typeof value.totalPages !== 'number' ||
     !('hasOlder' in value) || typeof value.hasOlder !== 'boolean' ||
     !('hasNewer' in value) || typeof value.hasNewer !== 'boolean' ||
     !('entries' in value) || !Array.isArray(value.entries)
@@ -119,6 +120,9 @@ function isDailyArchiveEntry(value: unknown): value is DailyArchiveEntry {
     'score' in value.best && typeof value.best.score === 'number' &&
     'durationMs' in value.best && typeof value.best.durationMs === 'number' &&
     'longestWord' in value.best && typeof value.best.longestWord === 'string' &&
-    'completedAt' in value.best && typeof value.best.completedAt === 'number'
+    'completedAt' in value.best && typeof value.best.completedAt === 'number' &&
+    (!('mvpWord' in value.best) || typeof value.best.mvpWord === 'string') &&
+    (!('wordsEntered' in value.best) || (typeof value.best.wordsEntered === 'number' && Number.isSafeInteger(value.best.wordsEntered) && value.best.wordsEntered >= 0)) &&
+    (!('attemptNumber' in value.best) || (typeof value.best.attemptNumber === 'number' && Number.isSafeInteger(value.best.attemptNumber) && value.best.attemptNumber >= 1))
   );
 }

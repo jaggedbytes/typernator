@@ -115,8 +115,12 @@ api.get('/daily/archive', async (c) => {
   if (!userId) return c.json<ErrorResponse>({ status: 'error', message: 'Sign in to view your archive.' }, 401);
 
   const requestedPage = Number(c.req.query('page') ?? '0');
+  const requestedPageSize = Number(c.req.query('pageSize') ?? ARCHIVE_PAGE_SIZE);
   if (!Number.isInteger(requestedPage) || requestedPage < 0) {
     return c.json<ErrorResponse>({ status: 'error', message: 'Invalid archive page.' }, 400);
+  }
+  if (requestedPageSize !== 4 && requestedPageSize !== ARCHIVE_PAGE_SIZE) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'Invalid archive page size.' }, 400);
   }
 
   try {
@@ -125,14 +129,14 @@ api.get('/daily/archive', async (c) => {
     const daysSinceInstall = daysBetweenUtcDays(installDay, today);
     if (daysSinceInstall === undefined) throw new Error('Installation date is invalid.');
     const totalDays = daysSinceInstall + 1;
-    const totalPages = Math.ceil(totalDays / ARCHIVE_PAGE_SIZE);
+    const totalPages = Math.ceil(totalDays / requestedPageSize);
     if (requestedPage >= totalPages) {
       return c.json<ErrorResponse>({ status: 'error', message: 'That archive page is outside this installation.' }, 400);
     }
 
     const todayDate = new Date(`${today}T00:00:00.000Z`);
-    const dates = Array.from({ length: ARCHIVE_PAGE_SIZE }, (_, index) => {
-      const offset = requestedPage * ARCHIVE_PAGE_SIZE + index;
+    const dates = Array.from({ length: requestedPageSize }, (_, index) => {
+      const offset = requestedPage * requestedPageSize + index;
       return utcDay(new Date(todayDate.getTime() - offset * 86_400_000));
     }).filter((date) => date >= installDay);
 
@@ -152,7 +156,8 @@ api.get('/daily/archive', async (c) => {
       installDay,
       today,
       page: requestedPage,
-      hasOlder: (requestedPage + 1) * ARCHIVE_PAGE_SIZE < totalDays,
+      totalPages,
+      hasOlder: (requestedPage + 1) * requestedPageSize < totalDays,
       hasNewer: requestedPage > 0,
       entries,
     };

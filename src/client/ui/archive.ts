@@ -1,5 +1,6 @@
 import type { DailyArchiveEntry, DailyArchivePage } from '../../shared/daily';
 import { dateFromUtcDay, daysBetweenUtcDays, utcDay } from '../../shared/daily';
+import { rarityMultiplier } from '../../shared/words/rarity';
 import { loadDailyArchive } from '../daily-api';
 import { pauseWpm, resumeWpm } from './wpm';
 
@@ -20,30 +21,36 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   const panel = document.createElement('div');
   panel.className = 'archive-panel';
 
+  const header = document.createElement('div');
+  header.className = 'archive-header';
+
+  const title = document.createElement('h2');
+  title.id = 'archive-title';
+  const titleLabel = document.createElement('span');
+  titleLabel.textContent = 'Archive';
+  const titlePrompt = document.createElement('span');
+  titlePrompt.className = 'archive-title-prompt';
+  titlePrompt.textContent = 'Replay a Day';
+  title.append(titleLabel, titlePrompt);
+
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'archive-close';
   close.textContent = 'Close';
 
-  const title = document.createElement('h2');
-  title.id = 'archive-title';
-  title.textContent = 'Archive';
-
-  const prompt = document.createElement('label');
-  prompt.className = 'archive-date-label';
-  prompt.textContent = 'Choose a day';
-
   const dateInput = document.createElement('input');
+  dateInput.id = 'archive-date';
+  dateInput.setAttribute('aria-label', 'Replay a Day');
   dateInput.className = 'archive-date';
   dateInput.type = 'date';
   dateInput.min = utcDay();
   dateInput.max = utcDay();
   dateInput.value = utcDay();
-  prompt.append(dateInput);
 
   const status = document.createElement('p');
   status.className = 'archive-status';
   status.setAttribute('role', 'status');
+  header.append(title, close, dateInput, status);
 
   const list = document.createElement('div');
   list.className = 'archive-list';
@@ -70,7 +77,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   play.className = 'archive-play';
   play.textContent = 'Play selected day';
 
-  panel.append(close, title, prompt, status, list, pagination, play);
+  panel.append(header, list, pagination, play);
   dialog.append(panel);
   root.append(trigger, dialog);
 
@@ -87,30 +94,30 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   let page = 0;
   let hasOlder = false;
   let hasNewer = false;
+  let totalPages = 1;
   let loading = false;
+  const mobileArchive = window.matchMedia('(min-width: 320px) and (max-width: 480px)');
+  const pageSize = () => mobileArchive.matches ? 4 : 7;
 
-  const render = () => {
+  const render = (animateEntries = false) => {
     list.replaceChildren();
-    for (const entry of entries) {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'archive-day';
-      row.classList.toggle('is-selected', entry.date === selectedDate);
-      row.setAttribute('aria-pressed', String(entry.date === selectedDate));
-
-      const dayLabel = document.createElement('span');
-      dayLabel.className = 'archive-day-date';
-      dayLabel.textContent = formatDay(entry.date);
-      const summary = document.createElement('span');
-      summary.className = 'archive-day-summary';
-      summary.textContent = summarize(entry);
-      row.append(dayLabel, summary);
-      row.addEventListener('click', () => {
-        selectedDate = entry.date;
-        dateInput.value = entry.date;
-        render();
-      });
-      list.append(row);
+    if (loading) {
+      for (let index = 0; index < pageSize(); index += 1) {
+        list.append(createArchiveLoadingRow());
+      }
+    } else {
+      for (const entry of entries) {
+        list.append(createArchiveRow(entry, selectedDate, animateEntries, () => {
+          selectedDate = entry.date;
+          dateInput.value = entry.date;
+          for (const dayRow of list.querySelectorAll<HTMLDivElement>('.archive-day[data-date]')) {
+            const isSelected = dayRow.dataset.date === selectedDate;
+            dayRow.classList.toggle('is-selected', isSelected);
+            dayRow.querySelector<HTMLButtonElement>('.archive-day-select')?.setAttribute('aria-pressed', String(isSelected));
+          }
+          play.disabled = loading || selectedDate < installDay || selectedDate > today;
+        }));
+      }
     }
 
     dateInput.min = installDay;
@@ -120,8 +127,9 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     play.disabled = loading || !selectedIsValid;
     newer.disabled = loading || !hasNewer;
     older.disabled = loading || !hasOlder;
-    pageLabel.textContent = `Page ${page + 1}`;
-    status.textContent = loading ? 'Loading your archive…' : status.dataset.message ?? `Available since ${formatDay(installDay)}`;
+    pageLabel.textContent = `${page + 1} of ${totalPages}`;
+    status.hidden = false;
+    status.textContent = status.dataset.message || `Word lists archived since ${formatDay(installDay)}.`;
   };
 
   const refresh = async (requestedPage = page) => {
@@ -129,11 +137,12 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     status.dataset.message = '';
     render();
     try {
-      const result: DailyArchivePage = await loadDailyArchive(requestedPage);
+      const result: DailyArchivePage = await loadDailyArchive(requestedPage, pageSize());
       entries = result.entries;
       installDay = result.installDay;
       today = result.today;
       page = result.page;
+      totalPages = result.totalPages;
       hasOlder = result.hasOlder;
       hasNewer = result.hasNewer;
       if (selectedDate < installDay || selectedDate > today) selectedDate = today;
@@ -144,7 +153,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
       status.dataset.message = error instanceof Error ? error.message : 'Could not load your archive.';
     } finally {
       loading = false;
-      render();
+      render(true);
     }
   };
 
@@ -166,11 +175,16 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     if (date < installDay || date > today) return;
     selectedDate = date;
     const daysAgo = daysBetweenUtcDays(date, today) ?? 0;
-    void refresh(Math.floor(daysAgo / 7));
+    void refresh(Math.floor(daysAgo / pageSize()));
   };
 
   dateInput.addEventListener('change', () => {
     if (dateInput.value) selectDate(dateInput.value);
+  });
+  mobileArchive.addEventListener('change', () => {
+    if (dialog.hidden) return;
+    const daysAgo = daysBetweenUtcDays(selectedDate, today) ?? 0;
+    void refresh(Math.floor(daysAgo / pageSize()));
   });
   newer.addEventListener('click', () => {
     if (!hasNewer) return;
@@ -194,7 +208,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
       event.stopPropagation();
       setOpen(false);
     } else if (event.key === 'Tab') {
-      const focusables = [close, dateInput, ...list.querySelectorAll<HTMLButtonElement>('.archive-day'), newer, older, play];
+      const focusables = [close, dateInput, ...list.querySelectorAll<HTMLButtonElement>('.archive-day-select, .archive-day-toggle'), newer, older, play];
       const current = focusables.findIndex((element) => element === document.activeElement);
       const next = event.shiftKey
         ? (current <= 0 ? focusables.length - 1 : current - 1)
@@ -213,6 +227,22 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   render();
 }
 
+function createArchiveLoadingRow(): HTMLDivElement {
+  const row = document.createElement('div');
+  row.className = 'archive-day is-loading';
+  row.setAttribute('aria-hidden', 'true');
+
+  const dots = document.createElement('span');
+  dots.className = 'archive-loading-dots';
+  for (let index = 0; index < 3; index += 1) {
+    const dot = document.createElement('span');
+    dot.textContent = '•';
+    dots.append(dot);
+  }
+  row.append(dots);
+  return row;
+}
+
 function formatDay(day: string): string {
   const date = dateFromUtcDay(day);
   if (!date) return day;
@@ -225,12 +255,140 @@ function formatDay(day: string): string {
   }).format(date);
 }
 
-function summarize(entry: DailyArchiveEntry): string {
-  if (entry.attempts === 0) return 'No attempts yet';
-  if (!entry.best) return `${entry.attempts} ${entry.attempts === 1 ? 'attempt' : 'attempts'} · No completed run`;
-  const attempts = `${entry.attempts} ${entry.attempts === 1 ? 'attempt' : 'attempts'}`;
-  const longest = entry.best.longestWord ? ` · Longest ${entry.best.longestWord}` : '';
-  return `${attempts} · Best score ${entry.best.score} · ${formatDuration(entry.best.durationMs)}${longest}`;
+function createArchiveRow(
+  entry: DailyArchiveEntry,
+  selectedDate: string,
+  animate: boolean,
+  onSelect: () => void,
+): HTMLDivElement {
+  const row = document.createElement('div');
+  row.className = 'archive-day';
+  row.dataset.date = entry.date;
+  row.classList.toggle('is-selected', entry.date === selectedDate);
+  if (animate) row.classList.add('is-entering');
+
+  const select = document.createElement('button');
+  select.type = 'button';
+  select.className = 'archive-day-select';
+  select.setAttribute('aria-pressed', String(entry.date === selectedDate));
+  select.setAttribute('aria-label', `Select ${formatDay(entry.date)}`);
+
+  const date = document.createElement('span');
+  date.className = 'archive-day-date';
+  date.textContent = formatDay(entry.date);
+
+  const scoreLine = document.createElement('span');
+  scoreLine.className = 'archive-score-line';
+
+  const score = document.createElement('span');
+  score.className = 'archive-score-value';
+  score.textContent = entry.best ? String(entry.best.score) : 'No completed run';
+
+  const stats = document.createElement('span');
+  stats.className = 'archive-secondary-stats';
+  stats.setAttribute('aria-hidden', 'true');
+  if (entry.best) {
+    const attempts = `${entry.attempts} ${entry.attempts === 1 ? 'attempt' : 'attempts'}`;
+    const wordsEntered = entry.best.wordsEntered;
+    const words = wordsEntered === undefined ? '—' : String(wordsEntered);
+    const wpm = wordsEntered === undefined
+      ? '—'
+      : wordsEntered <= 0 || entry.best.durationMs <= 0
+        ? '0'
+        : String(Math.round((wordsEntered * 60_000) / entry.best.durationMs));
+    stats.textContent = `${attempts} · ${formatDuration(entry.best.durationMs)} · ${words} words · ${wpm} WPM`;
+  } else {
+    stats.textContent = entry.attempts === 0 ? 'No attempts yet' : `${entry.attempts} attempts · No completed run`;
+  }
+  scoreLine.append(score, stats);
+
+  const mvpLine = document.createElement('span');
+  mvpLine.className = 'archive-mvp-line';
+  const mvp = document.createElement('span');
+  mvp.className = 'archive-mvp';
+  mvp.setAttribute('aria-hidden', 'false');
+  const mvpWord = entry.best?.mvpWord || entry.best?.longestWord || '';
+  appendArchiveMvp(mvp, mvpWord);
+
+  const attempt = document.createElement('span');
+  attempt.className = 'archive-attempt';
+  attempt.setAttribute('aria-hidden', 'true');
+  attempt.textContent = `Attempt #${entry.best?.attemptNumber ?? '—'}`;
+  mvpLine.append(mvp, attempt);
+  select.append(date, scoreLine, mvpLine);
+  select.addEventListener('click', onSelect);
+  row.append(select);
+
+  if (entry.best) {
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'archive-day-toggle';
+    toggle.textContent = '>';
+    toggle.setAttribute('aria-label', 'Show run details');
+    toggle.setAttribute('aria-expanded', 'false');
+    row.append(toggle);
+    makeArchiveRowInteractive(row, toggle, score, stats, mvp, attempt);
+  }
+  return row;
+}
+
+function appendArchiveMvp(container: HTMLElement, wordText: string): void {
+  container.append(document.createTextNode('MVP: '));
+  const word = document.createElement('code');
+  word.className = 'leaderboard-mvp-word';
+  word.textContent = wordText || '—';
+  if (wordText) {
+    const rarity = rarityMultiplier(wordText);
+    const rarityClass = rarity === 1.5 ? 'is-uncommon' : rarity === 2 ? 'is-rare' : rarity === 3 ? 'is-epic' : 'is-common';
+    word.classList.add(rarityClass);
+  }
+  container.append(word);
+}
+
+function makeArchiveRowInteractive(
+  row: HTMLDivElement,
+  toggle: HTMLButtonElement,
+  score: HTMLElement,
+  stats: HTMLElement,
+  mvp: HTMLElement,
+  attempt: HTMLElement,
+): void {
+  const toggleDetails = () => {
+    if (row.classList.contains('is-transitioning')) return;
+    const showingDetails = !row.classList.contains('is-details-shown');
+    row.classList.add('is-transitioning');
+    toggle.setAttribute('aria-expanded', String(showingDetails));
+    toggle.setAttribute('aria-label', showingDetails ? 'Show score and MVP' : 'Show run details');
+    score.setAttribute('aria-hidden', String(showingDetails));
+    stats.setAttribute('aria-hidden', String(!showingDetails));
+    mvp.setAttribute('aria-hidden', String(showingDetails));
+    attempt.setAttribute('aria-hidden', String(!showingDetails));
+
+    if (showingDetails) {
+      row.classList.add('is-primary-exiting');
+      window.setTimeout(() => {
+        row.classList.remove('is-primary-exiting');
+        row.classList.add('is-details-shown');
+        row.classList.remove('is-transitioning');
+      }, 220);
+    } else {
+      row.classList.add('is-secondary-exiting');
+      window.setTimeout(() => {
+        row.classList.remove('is-details-shown', 'is-secondary-exiting');
+        row.classList.add('is-primary-preparing');
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            row.classList.remove('is-primary-preparing', 'is-transitioning');
+          });
+        });
+      }, 220);
+    }
+  };
+  toggle.addEventListener('click', (event) => {
+    event.stopPropagation();
+    toggleDetails();
+  });
+  row.addEventListener('click', toggleDetails);
 }
 
 function formatDuration(durationMs: number): string {

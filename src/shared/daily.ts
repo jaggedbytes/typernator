@@ -18,6 +18,7 @@ export type DailyArchivePage = {
   installDay: string;
   today: string;
   page: number;
+  totalPages: number;
   hasOlder: boolean;
   hasNewer: boolean;
   entries: DailyArchiveEntry[];
