@@ -9,10 +9,11 @@ import {
 } from '../../shared/play/session';
 import { SUPER_LENGTH } from '../../shared/words/pick-bank';
 import explodeSound from '../assets/explode.wav';
+import navigateSound from '../assets/navigate.wav';
 import { playStore } from '../session';
 import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
 import { playSound, primeSound } from '../ui/sound';
-import { hasStarted } from '../ui/start-screen';
+import { hasStarted, isInstructionsVisible } from '../ui/start-screen';
 import { paintGlossary } from '../ui/glossary';
 import { measureReadySeconds, paintVictoryWord } from '../ui/victory-word';
 import { noteBoardExploded, paintBankHealth } from '../ui/word-bank';
@@ -21,7 +22,7 @@ primeSound(explodeSound);
 
 const BLOCK_WIDTH = 96;
 const BLOCK_HEIGHT = 36;
-const SCORE_PILL_WIDTH = BLOCK_WIDTH / 3;
+
 const SCORE_PILL_HEIGHT = 16;
 const SCORE_PILL_GAP = 8;
 const SHAKE_SECONDS = 0.2;
@@ -81,6 +82,36 @@ export class Game extends Phaser.Scene {
   private clearSince = 0;
   private unsubscribeHit?: () => void;
 
+  private get elementScale(): number {
+    return Math.min(1, this.scale.width / 480);
+  }
+
+  private get blockWidth(): number {
+    const mobileScale = this.scale.width <= 480 ? 0.7 : 1;
+    return BLOCK_WIDTH * this.elementScale * mobileScale;
+  }
+
+  private get blockHeight(): number {
+    const mobileScale = this.scale.width <= 480 ? 0.85 : 1;
+    return BLOCK_HEIGHT * this.elementScale * mobileScale;
+  }
+
+  private get dotRadius(): number {
+    return DOT_RADIUS * this.elementScale;
+  }
+
+  private get scorePillWidth(): number {
+    return this.blockWidth / 3;
+  }
+
+  private get scorePillHeight(): number {
+    return SCORE_PILL_HEIGHT * this.elementScale;
+  }
+
+  private get scorePillGap(): number {
+    return SCORE_PILL_GAP * this.elementScale;
+  }
+
   constructor() {
     super('Game');
   }
@@ -89,6 +120,7 @@ export class Game extends Phaser.Scene {
     this.graphics = this.add.graphics();
     this.cameras.main.setBackgroundColor(0x171a22);
     const draw = () => {
+      document.getElementById('app')?.style.setProperty('--game-element-scale', String(this.elementScale));
       const next = playStore.get();
       this.noteBreaks(this.prior, next);
       this.prior = next;
@@ -105,10 +137,46 @@ export class Game extends Phaser.Scene {
       }
       this.spark(point.x, point.y, dir);
     });
+    const selectBlock = (pointer: Phaser.Input.Pointer) => {
+      const snapshot = playStore.get();
+      if (
+        !hasStarted() ||
+        isInstructionsVisible() ||
+        snapshot.status !== 'play' ||
+        snapshot.letterLength === SUPER_LENGTH ||
+        document.querySelector('.archive-dialog:not([hidden]), .leaderboard-dialog:not([hidden])')
+      ) return;
+
+      const width = this.scale.width;
+      const height = this.scale.height;
+      const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 16;
+      let selectedIndex = -1;
+      let nearest = Number.POSITIVE_INFINITY;
+      snapshot.blocks.forEach((block, index) => {
+        if (block.doomed) return;
+        const progress = Math.min(1, Math.max(0, block.progress));
+        const center = rainCenter(block.lane, block.columns, progress, width, height, top);
+        const dx = pointer.x - center.x;
+        const dy = pointer.y - center.y;
+        if (
+          Math.abs(dx) > this.blockWidth / 2 + 8 * this.elementScale ||
+          Math.abs(dy) > this.blockHeight / 2 + 8 * this.elementScale
+        ) return;
+        const distance = dx * dx + dy * dy;
+        if (distance >= nearest) return;
+        nearest = distance;
+        selectedIndex = index;
+      });
+      if (selectedIndex < 0 || selectedIndex === snapshot.aim) return;
+      playStore.aimAt(selectedIndex);
+      playSound(navigateSound);
+    };
+    this.input.on('pointerdown', selectBlock);
     this.scale.on('resize', draw);
     this.events.once('shutdown', () => {
       this.unsubscribe?.();
       this.unsubscribeHit?.();
+      this.input.off('pointerdown', selectBlock);
       this.scale.off('resize', draw);
       this.introDot?.remove();
     });
@@ -204,7 +272,7 @@ export class Game extends Phaser.Scene {
         exploded = true;
         continue;
       }
-      if (next.hp < prev.hp) this.chip(center.x, center.y + BLOCK_HEIGHT / 2, this.impacts.get(id));
+      if (next.hp < prev.hp) this.chip(center.x, center.y + this.blockHeight / 2, this.impacts.get(id));
     }
     this.seen = new Map(
       snapshot.blocks.map((block) => [
@@ -467,8 +535,8 @@ export class Game extends Phaser.Scene {
     shown.forEach((block, index) => {
       const progress = Math.min(1, Math.max(0, block.progress));
       const center = rainCenter(block.lane, block.columns, progress, width, height, top);
-      const x = center.x - BLOCK_WIDTH / 2;
-      const y = center.y - BLOCK_HEIGHT / 2;
+      const x = center.x - this.blockWidth / 2;
+      const y = center.y - this.blockHeight / 2;
       const playing = snapshot.status === 'play' && !intro && !block.doomed;
       const aimed = playing && (snapshot.letterLength === SUPER_LENGTH || index === snapshot.aim);
       const form = block.forming > 0 ? this.blockForm(block) : boardForm;
@@ -477,13 +545,13 @@ export class Game extends Phaser.Scene {
         nextAim = {
           cx: center.x,
           cy: center.y,
-          width: BLOCK_WIDTH,
-          height: BLOCK_HEIGHT,
+          width: this.blockWidth,
+          height: this.blockHeight,
           gameWidth: width,
           gameHeight: height,
         };
       }
-      rememberBlockBottom(block.id, center.x, center.y + BLOCK_HEIGHT / 2, width, height);
+      rememberBlockBottom(block.id, center.x, center.y + this.blockHeight / 2, width, height);
       const sway = this.shakeOffset(block.id);
       if (form >= 1) {
         this.drawBlock(graphics, block, x + sway.x, y + sway.y, aimed);
@@ -561,8 +629,8 @@ export class Game extends Phaser.Scene {
     const center = rainCenter(opening.lane, opening.columns, 0, width, height, top);
     const bounds = canvas.getBoundingClientRect();
     const host = app.getBoundingClientRect();
-    const scale = bounds.width / width;
-    const radius = DOT_RADIUS * scale;
+    const scale = (bounds.width / width) * this.elementScale;
+    const radius = this.dotRadius * (bounds.width / width);
     const mark = dot.querySelector('.level-preview-dot');
     const hp = dot.querySelector('.level-preview-hp');
     if (mark instanceof HTMLElement) {
@@ -613,19 +681,20 @@ export class Game extends Phaser.Scene {
     aimed: boolean,
     alpha: number
   ) {
-    const cx = x + BLOCK_WIDTH / 2;
-    const cy = y + BLOCK_HEIGHT / 2;
-    const width = DOT_RADIUS * 2 + (BLOCK_WIDTH - DOT_RADIUS * 2) * form;
-    const height = DOT_RADIUS * 2 + (BLOCK_HEIGHT - DOT_RADIUS * 2) * form;
+    const cx = x + this.blockWidth / 2;
+    const cy = y + this.blockHeight / 2;
+    const width = this.dotRadius * 2 + (this.blockWidth - this.dotRadius * 2) * form;
+    const height = this.dotRadius * 2 + (this.blockHeight - this.dotRadius * 2) * form;
     const fill = mixColor(0xffffff, aimed ? 0xd85a4a : 0xffc857, form);
     graphics.fillStyle(fill, alpha);
-    graphics.fillRoundedRect(cx - width / 2, cy - height / 2, width, height, DOT_RADIUS * (1 - form));
+    graphics.fillRoundedRect(cx - width / 2, cy - height / 2, width, height, this.dotRadius * (1 - form));
     if (form <= 0) return;
     const remain = block.maxHp === 0 ? 0 : block.hp / block.maxHp;
-    const barWidth = Math.round(Math.max(0, width - 12) * remain);
+    const inset = 6 * this.elementScale;
+    const barWidth = Math.round(Math.max(0, width - inset * 2) * remain);
     if (barWidth <= 0) return;
     graphics.fillStyle(0x14171f, form);
-    graphics.fillRect(cx - width / 2 + 6, cy + height / 2 - 9, barWidth, 4);
+    graphics.fillRect(cx - width / 2 + inset, cy + height / 2 - 9 * this.elementScale, barWidth, 4 * this.elementScale);
   }
 
   private drawBlock(graphics: Phaser.GameObjects.Graphics, block: Block, x: number, y: number, aimed: boolean) {
@@ -633,28 +702,35 @@ export class Game extends Phaser.Scene {
       const heat = 1 - Math.min(1, block.fuse / FUSE_SECONDS);
       const pulse = 0.5 + 0.5 * Math.sin(block.fuse * 16);
       graphics.fillStyle(0xff4d4d, 0.22 + heat * 0.38 + pulse * 0.16);
-      graphics.fillRect(x - 10, y - 10, BLOCK_WIDTH + 20, BLOCK_HEIGHT + 20);
+      const scale = this.elementScale;
+      graphics.fillRect(x - 10 * scale, y - 10 * scale, this.blockWidth + 20 * scale, this.blockHeight + 20 * scale);
       graphics.fillStyle(0xfff6d8, 0.3 + heat * 0.45);
-      graphics.fillRect(x - 4, y - 4, BLOCK_WIDTH + 8, BLOCK_HEIGHT + 8);
+      graphics.fillRect(x - 4 * scale, y - 4 * scale, this.blockWidth + 8 * scale, this.blockHeight + 8 * scale);
     }
     graphics.fillStyle(aimed || block.doomed ? 0xd85a4a : 0xffc857, 1);
-    graphics.fillRect(x, y, BLOCK_WIDTH, BLOCK_HEIGHT);
+    graphics.fillRect(x, y, this.blockWidth, this.blockHeight);
     if (aimed) {
-      graphics.lineStyle(2, 0xfff6d8, 1);
-      graphics.strokeRect(x, y, BLOCK_WIDTH, BLOCK_HEIGHT);
+      graphics.lineStyle(2 * this.elementScale, 0xfff6d8, 1);
+      graphics.strokeRect(x, y, this.blockWidth, this.blockHeight);
       this.drawCaret(graphics, x, y);
     }
     graphics.fillStyle(0x14171f, 1);
     const remain = block.maxHp === 0 ? 0 : block.hp / block.maxHp;
-    graphics.fillRect(x + 6, y + BLOCK_HEIGHT - 9, Math.round((BLOCK_WIDTH - 12) * remain), 4);
+    const scale = this.elementScale;
+    graphics.fillRect(
+      x + 6 * scale,
+      y + this.blockHeight - 9 * scale,
+      Math.round((this.blockWidth - 12 * scale) * remain),
+      4 * scale,
+    );
     if (block.scored > 0) this.drawScorePill(graphics, x, y);
   }
 
   private drawScorePill(graphics: Phaser.GameObjects.Graphics, x: number, y: number) {
-    const left = x + (BLOCK_WIDTH - SCORE_PILL_WIDTH) / 2;
-    const top = y - SCORE_PILL_GAP - SCORE_PILL_HEIGHT;
-    graphics.lineStyle(1, 0xffffff, 1);
-    graphics.strokeRoundedRect(left, top, SCORE_PILL_WIDTH, SCORE_PILL_HEIGHT, SCORE_PILL_HEIGHT / 2);
+    const left = x + (this.blockWidth - this.scorePillWidth) / 2;
+    const top = y - this.scorePillGap - this.scorePillHeight;
+    graphics.lineStyle(this.elementScale, 0xffffff, 1);
+    graphics.strokeRoundedRect(left, top, this.scorePillWidth, this.scorePillHeight, this.scorePillHeight / 2);
   }
 
   private paintTotal(block: Block, x: number, y: number) {
@@ -668,7 +744,7 @@ export class Game extends Phaser.Scene {
       this.add
         .text(0, 0, '', {
           fontFamily: 'ui-monospace, Cascadia Code, monospace',
-          fontSize: '12px',
+          fontSize: `${12 * this.elementScale}px`,
           fontStyle: 'bold',
           color: '#ffffff',
         })
@@ -676,8 +752,9 @@ export class Game extends Phaser.Scene {
         .setDepth(2);
     if (!current) this.totals.set(block.id, label);
     label.setVisible(true);
+    label.setFontSize(12 * this.elementScale);
     label.setText(String(block.scored));
-    label.setPosition(x + BLOCK_WIDTH / 2, y - SCORE_PILL_GAP - SCORE_PILL_HEIGHT / 2);
+    label.setPosition(x + this.blockWidth / 2, y - this.scorePillGap - this.scorePillHeight / 2);
   }
 
   private paintHp(block: Block, x: number, y: number, form: number, alpha: number) {
@@ -687,7 +764,7 @@ export class Game extends Phaser.Scene {
       this.add
         .text(0, 0, '', {
           fontFamily: 'ui-monospace, Cascadia Code, monospace',
-          fontSize: '18px',
+          fontSize: `${18 * this.elementScale}px`,
           fontStyle: 'bold',
           color: '#ffffff',
         })
@@ -695,21 +772,30 @@ export class Game extends Phaser.Scene {
         .setDepth(2);
     if (!current) this.hpLabels.set(block.id, label);
     label.setVisible(true);
+    label.setFontSize(18 * this.elementScale);
     label.setAlpha(alpha);
-    const cy = y + BLOCK_HEIGHT / 2;
-    const under = cy + DOT_RADIUS + 16;
+    const cy = y + this.blockHeight / 2;
+    const under = cy + this.dotRadius + 16 * this.elementScale;
     label.setText(String(Math.max(0, block.hp)));
-    label.setPosition(x + BLOCK_WIDTH / 2, under + (cy - under) * form);
+    label.setPosition(x + this.blockWidth / 2, under + (cy - under) * form);
     label.setColor(hexColor(mixColor(0xffffff, 0x14171f, form)));
   }
 
   private drawCaret(graphics: Phaser.GameObjects.Graphics, x: number, y: number) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const pulse = reduce ? 0 : Math.sin(this.lastTime / 160) * 2;
-    const tipX = x - 14 + pulse;
-    const tipY = y + BLOCK_HEIGHT / 2;
+    const scale = this.elementScale;
+    const pulse = reduce ? 0 : Math.sin(this.lastTime / 160) * 2 * scale;
+    const tipX = x - 14 * scale + pulse;
+    const tipY = y + this.blockHeight / 2;
     graphics.fillStyle(0xfff6d8, 1);
-    graphics.fillTriangle(tipX - 8.8, tipY - 6.4, tipX - 8.8, tipY + 6.4, tipX, tipY);
+    graphics.fillTriangle(
+      tipX - 8.8 * scale,
+      tipY - 6.4 * scale,
+      tipX - 8.8 * scale,
+      tipY + 6.4 * scale,
+      tipX,
+      tipY,
+    );
   }
 }
 
@@ -734,8 +820,10 @@ function rainCenter(lane: number, columns: number, progress: number, width: numb
   const count = Math.max(1, columns);
   const pitch = Math.min(140, (width - 64) / count);
   const origin = width / 2 - ((count - 1) * pitch) / 2;
-  const startY = top + BLOCK_HEIGHT / 2;
-  const restY = height - BLOCK_HEIGHT / 2;
+  const mobileScale = width <= 480 ? 0.85 : 1;
+  const blockHeight = BLOCK_HEIGHT * Math.min(1, width / 480) * mobileScale;
+  const startY = top + blockHeight / 2;
+  const restY = height - blockHeight / 2;
   return {
     x: origin + lane * pitch,
     y: startY + (restY - startY) * progress,

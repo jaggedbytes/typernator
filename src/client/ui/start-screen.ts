@@ -67,9 +67,16 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
   const controls = document.createElement('ul');
   controls.className = 'start-controls';
   const SPACE = '\u2001'
-  const controlLines: { label: string; keys: Piece[] }[] = [
+  const controlLines: {
+    label: string;
+    mobileLabel?: string;
+    className?: string;
+    keys: Piece[];
+  }[] = [
     {
       label: 'Target Block:',
+      mobileLabel: 'Target Block: Tap',
+      className: 'is-target-block-control',
       keys: [
         'Left', SPACE,
         key('→', 'Right arrow'), '/',
@@ -84,6 +91,8 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
     },
     {
       label: 'Submit Word:',
+      mobileLabel: 'Submit Words:',
+      className: 'is-submit-word-control',
       keys: [
         key('Space', 'Space', true), '/',
         key('Enter')
@@ -91,6 +100,7 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
     },
     {
       label: 'Switch Modes:',
+      className: 'is-switch-mode-control',
       keys: [
         'Left', SPACE,
         key('<', 'Less than'), '/',
@@ -105,13 +115,21 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
   ];
   for (const line of controlLines) {
     const item = document.createElement('li');
+    if (line.className) item.classList.add(line.className);
     const label = document.createElement('span');
     label.className = 'start-label';
     label.textContent = line.label;
     const keys = document.createElement('span');
     keys.className = 'start-keys';
     fillLine(keys, line.keys);
-    item.append(label, keys);
+    item.append(label);
+    if (line.mobileLabel) {
+      const mobileLabel = document.createElement('span');
+      mobileLabel.className = 'start-label-mobile';
+      mobileLabel.textContent = line.mobileLabel;
+      item.append(mobileLabel);
+    }
+    item.append(keys);
     controls.append(item);
   }
 
@@ -177,6 +195,7 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
   const begin = () => {
     if (screen.hidden || transitioning) return;
     transitioning = true;
+    instructionsVisible = false;
     screen.classList.add('is-fading-out');
     window.removeEventListener('keydown', onKey, true);
     playSound(startSound);

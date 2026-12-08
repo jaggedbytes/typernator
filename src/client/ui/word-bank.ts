@@ -25,6 +25,11 @@ import { noteWordPlayed } from './played';
 import { noteWordEntered } from './wpm';
 import { hasStarted, isInstructionsVisible } from './start-screen';
 
+export type WordBankController = {
+  focusInput: () => void;
+  blurInput: () => void;
+};
+
 let onBoardExploded: (() => void) | null = null;
 let onHealthLoss: ((delta: number) => void) | null = null;
 let healthPreview = 0;
@@ -156,7 +161,7 @@ export function paintBankHealth(root: HTMLElement, snapshot: PlaySnapshot): void
   threat.style.opacity = opacity.toFixed(3);
 }
 
-export function mountWordBank(root: HTMLElement, store: PlayStore): void {
+export function mountWordBank(root: HTMLElement, store: PlayStore): WordBankController {
   root.replaceChildren();
 
   const health = document.createElement('div');
@@ -184,6 +189,34 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   const input = document.createElement('p');
   input.className = 'word-input';
   input.setAttribute('aria-live', 'polite');
+
+  const keyboardInput = document.createElement('input');
+  keyboardInput.className = 'game-keyboard-input';
+  keyboardInput.type = 'text';
+  keyboardInput.inputMode = 'text';
+  keyboardInput.autocomplete = 'off';
+  keyboardInput.autocapitalize = 'off';
+  keyboardInput.spellcheck = false;
+  keyboardInput.tabIndex = -1;
+  keyboardInput.setAttribute('enterkeyhint', 'done');
+  keyboardInput.setAttribute('aria-label', 'Type a word');
+  list.addEventListener('pointerdown', (event) => {
+    if (
+      !window.matchMedia('(min-width: 320px) and (max-width: 480px)').matches ||
+      !hasStarted() ||
+      isInstructionsVisible() ||
+      store.get().status === 'over'
+    ) {
+      return;
+    }
+    event.preventDefault();
+    keyboardInput.focus({ preventScroll: true });
+  });
+  input.addEventListener('pointerdown', () => {
+    if (hasStarted() && !isInstructionsVisible() && store.get().status !== 'over') {
+      keyboardInput.focus({ preventScroll: true });
+    }
+  });
 
   const lengthControl = document.createElement('div');
   lengthControl.className = 'word-bank-length';
@@ -221,31 +254,38 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   shorter.className = 'length-step';
   shorter.textContent = '<';
   shorter.setAttribute('aria-label', 'Previous');
-  shorter.addEventListener('click', navigateBack);
+  shorter.addEventListener('click', () => {
+    const before = store.get().letterLength;
+    navigateBack();
+    playModeSwitch(before);
+  });
 
   const wordBank = document.createElement('button');
   wordBank.type = 'button';
   wordBank.className = 'nav-item';
   wordBank.addEventListener('click', () => {
+    const before = store.get().letterLength;
     store.leaveShuffle();
+    playModeSwitch(before);
   });
 
   const shuffle = document.createElement('button');
   shuffle.type = 'button';
   shuffle.className = 'nav-item nav-shuffle';
   shuffle.addEventListener('click', () => {
-    if (store.get().letterLength === SUPER_LENGTH) {
-      store.returnToSurge();
-      return;
-    }
-    store.shuffle();
+    const before = store.get().letterLength;
+    if (before === SUPER_LENGTH) store.returnToSurge();
+    else store.shuffle();
+    playModeSwitch(before);
   });
 
   const superShuffle = document.createElement('button');
   superShuffle.type = 'button';
   superShuffle.className = 'nav-item nav-super';
   superShuffle.addEventListener('click', () => {
+    const before = store.get().letterLength;
     store.superShuffle();
+    playModeSwitch(before);
   });
 
   const longer = document.createElement('button');
@@ -253,7 +293,11 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   longer.className = 'length-step';
   longer.textContent = '>';
   longer.setAttribute('aria-label', 'Next');
-  longer.addEventListener('click', navigateNext);
+  longer.addEventListener('click', () => {
+    const before = store.get().letterLength;
+    navigateNext();
+    playModeSwitch(before);
+  });
 
   let knownShuffles = store.get().shuffles;
   let knownSupers = store.get().superShuffles;
@@ -346,11 +390,15 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     longer.disabled = locked || (!nextShuffle && !nextSuper);
   };
 
-  lengthControl.append(shorter, wordBank, shuffle, superShuffle, longer);
+  const modeButtons = [shorter, wordBank, shuffle, superShuffle, longer];
+  for (const button of modeButtons) {
+    button.addEventListener('pointerdown', (event) => event.preventDefault());
+  }
+  lengthControl.append(...modeButtons);
   const surgeFill = document.createElement('div');
   surgeFill.className = 'bank-surge-fill';
   surgeFill.setAttribute('aria-hidden', 'true');
-  root.append(health, surgeFill, list, input, lengthControl);
+  root.append(health, surgeFill, list, input, lengthControl, keyboardInput);
 
   const launch = (chip: HTMLElement, word: string) => {
     if (chip.dataset.sent === 'true' || !store.get().bank.includes(word)) return;
@@ -502,6 +550,20 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     return true;
   };
 
+  const fitWordChips = () => {
+    const chips = [...list.querySelectorAll<HTMLElement>('.word-chip')];
+    const availableWidth = list.clientWidth;
+    if (chips.length === 0 || availableWidth <= 0) return;
+
+    list.style.setProperty('--word-chip-fit-scale', '1');
+    const chipWidth = chips.reduce((total, chip) => total + chip.getBoundingClientRect().width, 0);
+    const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
+    const rowWidth = chipWidth + gap * (chips.length - 1);
+    const scale = Math.min(1, Math.max(0, availableWidth - 2) / rowWidth);
+    list.style.setProperty('--word-chip-fit-scale', scale.toFixed(3));
+  };
+  window.addEventListener('resize', fitWordChips);
+
   const render = () => {
     const snapshot = store.get();
     paintBankHealth(root, snapshot);
@@ -622,6 +684,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
       if (!(node instanceof HTMLElement)) continue;
       paintWord(node, node.dataset.word ?? '', snapshot.buffer);
     }
+    if (rebuilt) fitWordChips();
     if (!rebuilt || !motionOk()) return;
     const fresh = snapshot.bank.some((word) => !previous.has(word));
     if (previous.size === 0) {
@@ -632,6 +695,57 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     if (fresh) flyIn(list);
     else slideBank(list, previous);
   };
+
+  const typeLetter = (letter: string) => {
+    if (!/^[a-zA-Z]$/.test(letter)) return;
+    const snapshot = store.get();
+    if (!hasStarted() || isInstructionsVisible() || snapshot.status !== 'play' || roundSealed(snapshot)) return;
+    store.typeLetter(letter.toLowerCase());
+    if (store.get().keystroke === 'miss') {
+      shakeBank(list);
+      playSound(rejectSound);
+      noteFault();
+    }
+    if (store.get().keystroke === 'match') playSound(softPress);
+  };
+
+  const submitWord = () => {
+    const snapshot = store.get();
+    if (!hasStarted() || isInstructionsVisible() || snapshot.status !== 'play' || roundSealed(snapshot)) return;
+    const word = snapshot.buffer;
+    const chip = [...list.querySelectorAll<HTMLElement>('.word-chip')].find((node) => node.dataset.word === word);
+    if (chip instanceof HTMLElement && snapshot.bank.includes(word)) {
+      launch(chip, word);
+      return;
+    }
+    const bank = snapshot.bank;
+    store.submit();
+    if (word.length > 0 && bank.includes(word) && !store.get().bank.includes(word)) noteWordPlayed(word);
+    if (store.get().keystroke === 'miss') {
+      shakeBank(list);
+      noteFault();
+    }
+  };
+
+  keyboardInput.addEventListener('beforeinput', (event) => {
+    if (event.inputType === 'deleteContentBackward') {
+      event.preventDefault();
+      if (hasStarted() && !isInstructionsVisible() && store.get().status === 'play') store.backspace();
+      return;
+    }
+    if (event.inputType === 'insertText' && event.data === ' ') {
+      event.preventDefault();
+      submitWord();
+    }
+  });
+  keyboardInput.addEventListener('input', () => {
+    const typed = keyboardInput.value;
+    keyboardInput.value = '';
+    for (const character of typed) {
+      if (character === ' ') submitWord();
+      else typeLetter(character);
+    }
+  });
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (!hasStarted() || isInstructionsVisible()) return;
@@ -689,19 +803,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     }
     if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
-      const word = store.get().buffer;
-      const chip = [...list.querySelectorAll<HTMLElement>('.word-chip')].find((node) => node.dataset.word === word);
-      if (chip instanceof HTMLElement && store.get().bank.includes(word)) {
-        launch(chip, word);
-        return;
-      }
-      const bank = store.get().bank;
-      store.submit();
-      if (word.length > 0 && bank.includes(word) && !store.get().bank.includes(word)) noteWordPlayed(word);
-      if (store.get().keystroke === 'miss') {
-        shakeBank(list);
-        noteFault();
-      }
+      submitWord();
       return;
     }
     if (event.key === 'Backspace') {
@@ -711,13 +813,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     }
     if (/^[a-zA-Z]$/.test(event.key)) {
       event.preventDefault();
-      store.typeLetter(event.key.toLowerCase());
-      if (store.get().keystroke === 'miss') {
-        shakeBank(list);
-        playSound(rejectSound);
-        noteFault();
-      }
-      if (store.get().keystroke === 'match') playSound(softPress);
+      typeLetter(event.key);
     }
   };
 
@@ -730,6 +826,16 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     render();
   });
   render();
+  return {
+    focusInput: () => {
+      keyboardInput.value = '';
+      keyboardInput.focus({ preventScroll: true });
+    },
+    blurInput: () => {
+      keyboardInput.blur();
+      keyboardInput.value = '';
+    },
+  };
 }
 
 function paintWord(chip: HTMLElement, word: string, buffer: string): void {

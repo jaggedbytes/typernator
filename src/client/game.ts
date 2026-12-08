@@ -85,7 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const hud = document.getElementById('hud');
   if (hud) mountHud(hud, playStore);
   const bank = document.getElementById('word-bank');
-  if (bank) mountWordBank(bank, playStore);
+  const wordBank = bank ? mountWordBank(bank, playStore) : undefined;
   const stage = document.getElementById('game-container');
   if (stage) {
     mountVictoryWord(stage);
@@ -100,11 +100,13 @@ document.addEventListener('DOMContentLoaded', () => {
       collapseHeader();
       startDailyRun();
       gameRef.instance?.scene.resume('Game');
+      wordBank?.focusInput();
     },
     () => {
       collapseHeader();
       gameRef.instance?.scene.resume('Game');
       resumeWpm('instructions');
+      wordBank?.focusInput();
     },
   );
   mountArchive(host, (date) => {
@@ -119,6 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
   mountLeaderboard(host, () => activeDay);
   mountSoundToggle(host);
   const headerMenu = mountHeaderMenu(host, () => {
+    wordBank?.blurInput();
     const canResume = hasStarted() && playStore.get().status !== 'over';
     if (canResume) {
       gameRef.instance?.scene.pause('Game');

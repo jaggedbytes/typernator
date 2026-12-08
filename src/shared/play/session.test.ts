@@ -33,6 +33,7 @@ import {
   createPlayStore,
   createSnapshot,
   cycleAim,
+  aimAtBlock,
   fireWord,
   HIT_HOLD_SECONDS,
   landLetter,
@@ -1022,6 +1023,11 @@ test('tab cycles the aimed block and a block that reaches the bank hurts it', ()
     shuffles: 0,
     superShuffles: 0,
   };
+
+  const selected = aimAtBlock(snapshot, 1);
+  assert.equal(selected.aim, 1);
+  assert.equal(aimAtBlock(snapshot, -1), snapshot);
+  assert.equal(aimAtBlock(snapshot, 2), snapshot);
 
   const aimed = cycleAim(snapshot);
   assert.equal(aimed.aim, 1);

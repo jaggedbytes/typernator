@@ -722,6 +722,12 @@ export function cycleAim(snapshot: PlaySnapshot, direction: -1 | 1 = 1): PlaySna
   return snapshot;
 }
 
+export function aimAtBlock(snapshot: PlaySnapshot, index: number): PlaySnapshot {
+  if (snapshot.status !== 'play' || index < 0 || index >= snapshot.blocks.length) return snapshot;
+  if (snapshot.blocks[index]?.doomed || snapshot.aim === index) return snapshot;
+  return { ...snapshot, aim: index };
+}
+
 export function landShot(snapshot: PlaySnapshot, word: string, _seed: number): PlaySnapshot {
   return withLevelShuffle(snapshot, damageAimed(snapshot, word.length, word));
 }
@@ -761,6 +767,7 @@ export type PlayStore = {
   releaseBonus: () => void;
   tuneBonus: (seconds: number) => void;
   cycleAim: (direction?: -1 | 1) => void;
+  aimAt: (index: number) => void;
   advance: (dt: number) => ApproachStep;
   restart: (seed?: number) => void;
   shuffle: () => void;
@@ -820,6 +827,9 @@ export function createPlayStore(seed: number, nextSeed: () => number = randomSee
     },
     cycleAim(direction = 1) {
       publish(cycleAim(snapshot, direction));
+    },
+    aimAt(index) {
+      publish(aimAtBlock(snapshot, index));
     },
     advance(dt) {
       const step = approach(snapshot, dt);

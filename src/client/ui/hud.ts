@@ -22,7 +22,13 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
     } else if (snapshot.status === 'play') {
       resumeWpm();
     }
-    const labels = [`Level ${snapshot.wave}`, `Score ${snapshot.score}`, `Fault ${currentFaults()}`, `WPM ${currentWpm()}`];
+    const compact = window.matchMedia('(min-width: 320px) and (max-width: 360px)').matches;
+    const labels = [
+      `${compact ? 'LV' : 'Level'} ${snapshot.wave}`,
+      `${compact ? 'SC' : 'Score'} ${snapshot.score}`,
+      `Fault ${currentFaults()}`,
+      `WPM ${currentWpm()}`,
+    ];
     const next = labels.join('\n');
     if (next === shown) return;
     shown = next;
@@ -35,6 +41,7 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
   };
 
   store.subscribe(render);
+  window.addEventListener('resize', render);
   subscribeWpm(render);
   subscribeFaults(render);
   window.setInterval(render, 1000);

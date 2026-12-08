@@ -24,7 +24,11 @@ function layoutWord(word: string): { screen: number; wordWidth: number } | null 
   if (text.textContent !== word) text.textContent = word;
   const height = band.clientHeight;
   if (height <= 0) return null;
-  text.style.fontSize = `${height * TEXT_SCALE}px`;
+  const app = document.getElementById('app');
+  const scale = Number.parseFloat(
+    app ? getComputedStyle(app).getPropertyValue('--game-element-scale') : '1'
+  ) || 1;
+  text.style.fontSize = `${height * TEXT_SCALE * scale}px`;
   return { screen: band.clientWidth, wordWidth: text.offsetWidth };
 }
 
