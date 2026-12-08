@@ -1071,12 +1071,13 @@ body {
   align-self: flex-end;
   border: 0;
   border-radius: 999px;
-  padding: 10px 16px;
+  padding: 12px 22px;
   background: #f4efe4;
   color: #171a22;
-  font: 700 12px ui-monospace, 'Cascadia Code', monospace;
-  letter-spacing: 0.05em;
+  font: 700 14px ui-monospace, 'Cascadia Code', monospace;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -1494,6 +1495,7 @@ body {
 
   .archive-panel {
     box-sizing: border-box;
+    width: min(34rem, calc(100% - 24px));
     height: 100%;
     max-height: none;
     gap: 10px;
@@ -1527,6 +1529,7 @@ body {
   .archive-list {
     flex: 1 1 auto;
     min-height: 0;
+    padding-bottom: 80px;
   }
 
   .archive-day.is-selected {
@@ -1534,8 +1537,18 @@ body {
     background: #292d38;
   }
 
+  .archive-pagination {
+    position: absolute;
+    right: 16px;
+    left: 16px;
+  }
+
   .archive-play {
-    align-self: stretch;
+    position: absolute;
+    top: 70%;
+    left: 50%;
+    align-self: auto;
+    transform: translate(-50%, -50%);
     text-align: center;
   }
 

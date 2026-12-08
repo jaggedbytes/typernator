@@ -6,7 +6,11 @@ import type {
 import { dateFromUtcDay } from '../../shared/daily';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import { loadDailyLeaderboard } from '../daily-api';
+import navigateSound from '../assets/navigate.wav';
+import rejectSound from '../assets/reject.wav';
+import softPress from '../assets/keypress-soft.wav';
 import { createHeaderIcon } from './header-icon';
+import { playSound } from './sound';
 import { pauseWpm, resumeWpm } from './wpm';
 
 export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string): void {
@@ -150,10 +154,18 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
     }
   };
 
-  trigger.addEventListener('click', () => setOpen(true));
-  close.addEventListener('click', () => setOpen(false));
+  trigger.addEventListener('click', () => {
+    playSound(navigateSound);
+    setOpen(true);
+  });
+  close.addEventListener('click', () => {
+    playSound(rejectSound);
+    setOpen(false);
+  });
   dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) setOpen(false);
+    if (event.target !== dialog) return;
+    playSound(rejectSound);
+    setOpen(false);
   });
   window.addEventListener('resize', () => {
     if (!dialog.hidden && !mobileLeaderboard.matches) positionDialog();
@@ -166,6 +178,7 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      playSound(rejectSound);
       setOpen(false);
     } else if (event.key === 'Tab') {
       event.preventDefault();
@@ -224,6 +237,7 @@ function createRow(entry: DailyLeaderboardEntry | undefined, rank: number, isCur
     entry ? '' : 'is-empty',
     isCurrentPlayer ? 'is-current-player' : '',
   ].filter(Boolean).join(' ');
+  if (entry) row.addEventListener('click', () => playSound(softPress), true);
 
   const place = document.createElement('span');
   place.className = 'leaderboard-rank';
@@ -283,6 +297,7 @@ function createRow(entry: DailyLeaderboardEntry | undefined, rank: number, isCur
 function createAdditionalRunRow(run: DailyLeaderboardRun, username: string): HTMLLIElement {
   const row = document.createElement('li');
   row.className = 'leaderboard-row is-current-run';
+  row.addEventListener('click', () => playSound(softPress), true);
 
   const marker = document.createElement('span');
   marker.className = 'leaderboard-rank';
@@ -402,7 +417,8 @@ function makeRowInteractive(row: HTMLLIElement): void {
   const mobileAttempt = row.querySelector<HTMLElement>('.leaderboard-mobile-attempt');
   const isMobile = () => window.matchMedia('(min-width: 320px) and (max-width: 480px)').matches;
   const toggle = () => {
-    if (!isMobile() || row.classList.contains('is-transitioning')) return;
+    if (row.classList.contains('is-transitioning')) return;
+    if (!isMobile()) return;
     const showingDetails = !row.classList.contains('is-details-shown');
     row.classList.add('is-transitioning');
     press.setAttribute('aria-expanded', String(showingDetails));

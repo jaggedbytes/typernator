@@ -2,7 +2,12 @@ import type { DailyArchiveEntry, DailyArchivePage } from '../../shared/daily';
 import { dateFromUtcDay, daysBetweenUtcDays, utcDay } from '../../shared/daily';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import { loadDailyArchive } from '../daily-api';
+import navigateSound from '../assets/navigate.wav';
+import rejectSound from '../assets/reject.wav';
+import softPress from '../assets/keypress-soft.wav';
+import hardPress from '../assets/keypress-hard.wav';
 import { createHeaderIcon } from './header-icon';
+import { playSound } from './sound';
 import { pauseWpm, resumeWpm } from './wpm';
 
 export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => void): void {
@@ -175,6 +180,23 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     dialog.style.setProperty('--archive-panel-right', `${right}px`);
   };
 
+  const positionMobileFooter = () => {
+    if (!mobileArchive.matches) return;
+    const target = root.querySelector<HTMLElement>('.word-caret') ?? root.querySelector<HTMLElement>('.word-input');
+    if (!target) return;
+    const targetBounds = target.getBoundingClientRect();
+    const panelBounds = panel.getBoundingClientRect();
+    const panelTop = panelBounds.top + panel.clientTop;
+    const desiredCenter = targetBounds.top + targetBounds.height / 2 - panelTop;
+    const playHeight = play.getBoundingClientRect().height;
+    const paginationHeight = pagination.getBoundingClientRect().height;
+    const minCenter = paginationHeight + playHeight / 2 + 16;
+    const maxCenter = panel.clientHeight - playHeight / 2 - 12;
+    const center = Math.max(minCenter, Math.min(desiredCenter, maxCenter));
+    play.style.top = `${center}px`;
+    pagination.style.top = `${center - playHeight / 2 - paginationHeight - 8}px`;
+  };
+
   const setOpen = (open: boolean) => {
     dialog.hidden = !open;
     for (const element of background) element.inert = open;
@@ -183,6 +205,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
 
     if (open) {
       positionDialog();
+      positionMobileFooter();
       void refresh();
       close.focus();
     } else {
@@ -202,35 +225,50 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   });
   mobileArchive.addEventListener('change', () => {
     if (dialog.hidden) return;
+    positionMobileFooter();
     const daysAgo = daysBetweenUtcDays(selectedDate, today) ?? 0;
     void refresh(Math.floor(daysAgo / pageSize()));
   });
   newer.addEventListener('click', () => {
     if (!hasNewer) return;
+    playSound(navigateSound);
     void refresh(page - 1);
   });
   older.addEventListener('click', () => {
     if (!hasOlder) return;
+    playSound(navigateSound);
     void refresh(page + 1);
   });
   play.addEventListener('click', () => {
     if (selectedDate < installDay || selectedDate > today) return;
+    playSound(hardPress);
     setOpen(false);
     onPlayDay(selectedDate);
   });
-  trigger.addEventListener('click', () => setOpen(true));
-  close.addEventListener('click', () => setOpen(false));
+  trigger.addEventListener('click', () => {
+    playSound(navigateSound);
+    setOpen(true);
+  });
+  close.addEventListener('click', () => {
+    playSound(rejectSound);
+    setOpen(false);
+  });
   dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) setOpen(false);
+    if (event.target !== dialog) return;
+    playSound(rejectSound);
+    setOpen(false);
   });
   window.addEventListener('resize', () => {
-    if (!dialog.hidden && !mobileArchive.matches) positionDialog();
+    if (dialog.hidden) return;
+    if (mobileArchive.matches) positionMobileFooter();
+    else positionDialog();
   });
   window.addEventListener('keydown', (event) => {
     if (dialog.hidden) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      playSound(rejectSound);
       setOpen(false);
     } else if (event.key === 'Tab') {
       const rowButtons = list.querySelectorAll<HTMLButtonElement>(mobileArchive.matches
@@ -292,6 +330,13 @@ function createArchiveRow(
 ): HTMLDivElement {
   const row = document.createElement('div');
   row.className = 'archive-day';
+  row.addEventListener('click', () => {
+    playSound(softPress);
+    const siblings = row.parentElement?.querySelectorAll<HTMLDivElement>('.archive-day[data-date]');
+    siblings?.forEach((sibling) => {
+      if (sibling !== row) sibling.dispatchEvent(new Event('archive-reset-details'));
+    });
+  }, true);
   row.dataset.date = entry.date;
   row.classList.toggle('is-selected', entry.date === selectedDate);
   if (animate) row.classList.add('is-entering');
@@ -357,8 +402,8 @@ function createArchiveRow(
 
   mvpLine.append(mvp, stats);
   select.append(date, scoreLine, mvpLine);
-  select.addEventListener('click', onSelect);
   row.append(select);
+  row.addEventListener('click', onSelect);
 
   if (entry.best && !desktop) {
     const toggle = document.createElement('button');
@@ -368,7 +413,7 @@ function createArchiveRow(
     toggle.setAttribute('aria-label', 'Show run details');
     toggle.setAttribute('aria-expanded', 'false');
     row.append(toggle);
-    makeArchiveRowInteractive(row, toggle, score, stats, mvp, attempt, () => window.matchMedia('(min-width: 481px)').matches);
+    makeArchiveRowInteractive(row, toggle, score, stats, mvp, attempt, onSelect, () => window.matchMedia('(min-width: 481px)').matches);
   }
   return row;
 }
@@ -393,10 +438,28 @@ function makeArchiveRowInteractive(
   stats: HTMLElement,
   mvp: HTMLElement,
   attempt: HTMLElement,
+  onSelect: () => void,
   isDesktop: () => boolean,
 ): void {
+  let transitionTimer = 0;
+  let transitionToken = 0;
+  const resetDetails = () => {
+    transitionToken += 1;
+    if (transitionTimer) window.clearTimeout(transitionTimer);
+    transitionTimer = 0;
+    row.classList.remove('is-details-shown', 'is-transitioning', 'is-primary-exiting', 'is-secondary-exiting', 'is-primary-preparing');
+    score.setAttribute('aria-hidden', 'false');
+    stats.setAttribute('aria-hidden', 'true');
+    mvp.setAttribute('aria-hidden', 'false');
+    attempt.setAttribute('aria-hidden', 'true');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', 'Show run details');
+  };
+  row.addEventListener('archive-reset-details', resetDetails);
+
   const toggleDetails = () => {
     if (isDesktop() || row.classList.contains('is-transitioning')) return;
+    const transition = ++transitionToken;
     const showingDetails = !row.classList.contains('is-details-shown');
     row.classList.add('is-transitioning');
     toggle.setAttribute('aria-expanded', String(showingDetails));
@@ -408,18 +471,23 @@ function makeArchiveRowInteractive(
 
     if (showingDetails) {
       row.classList.add('is-primary-exiting');
-      window.setTimeout(() => {
+      transitionTimer = window.setTimeout(() => {
+        if (transition !== transitionToken) return;
+        transitionTimer = 0;
         row.classList.remove('is-primary-exiting');
         row.classList.add('is-details-shown');
         row.classList.remove('is-transitioning');
       }, 220);
     } else {
       row.classList.add('is-secondary-exiting');
-      window.setTimeout(() => {
+      transitionTimer = window.setTimeout(() => {
+        if (transition !== transitionToken) return;
+        transitionTimer = 0;
         row.classList.remove('is-details-shown', 'is-secondary-exiting');
         row.classList.add('is-primary-preparing');
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
+            if (transition !== transitionToken) return;
             row.classList.remove('is-primary-preparing', 'is-transitioning');
           });
         });
@@ -428,6 +496,7 @@ function makeArchiveRowInteractive(
   };
   toggle.addEventListener('click', (event) => {
     event.stopPropagation();
+    onSelect();
     toggleDetails();
   });
   row.addEventListener('click', toggleDetails);

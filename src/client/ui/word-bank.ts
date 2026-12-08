@@ -658,16 +658,19 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
     if (event.key === 'Tab') {
       event.preventDefault();
       store.cycleAim(event.shiftKey ? -1 : 1);
+      playSound(navigateSound);
       return;
     }
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       store.cycleAim(-1);
+      playSound(navigateSound);
       return;
     }
     if (event.key === 'ArrowRight') {
       event.preventDefault();
       store.cycleAim(1);
+      playSound(navigateSound);
       return;
     }
     if (event.key === '>' || event.key === '.') {
