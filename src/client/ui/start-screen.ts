@@ -23,6 +23,10 @@ type Keycap = {
 };
 
 type Piece = string | Keycap;
+type InstructionPanelId = 'definition' | 'controls' | 'rules';
+
+const instructionPanelIds: InstructionPanelId[] = ['definition', 'controls', 'rules'];
+const instructionPanelTransitionMs = 240;
 
 const key = (label: string, name = label, wide = false): Keycap => ({ key: label, name, wide });
 
@@ -77,15 +81,35 @@ export function mountStartScreen(
   const title = document.createElement('h1');
   title.id = 'start-title';
   title.className = 'start-title';
-  title.textContent = 'typernator';
+  const titleWord = document.createElement('span');
+  titleWord.className = 'start-title-label';
+  titleWord.textContent = 'typernator';
+  const pronunciation = document.createElement('span');
+  pronunciation.className = 'glossary-phonetic start-title-pronunciation';
+  pronunciation.textContent = '/ˈtaɪpərˌneɪtər/';
+  const partOfSpeech = document.createElement('span');
+  partOfSpeech.className = 'glossary-pos start-title-pos';
+  partOfSpeech.textContent = 'NOUN';
+  title.append(titleWord, pronunciation, partOfSpeech);
+  title.addEventListener('animationend', (event) => {
+    if (event.animationName !== 'paused-title-fly-in' || !title.classList.contains('is-paused-title-entering')) return;
+    title.classList.remove('is-paused-title-entering');
+    title.classList.add('is-paused-title-pulsing');
+  });
 
   const tagline = document.createElement('p');
   tagline.className = 'start-tagline';
-  tagline.textContent = 'Type words, destroy blocks.';
+  tagline.textContent = 'A typer of words on a diehard mission to destroy every falling block.';
 
   const recommendation = document.createElement('p');
   recommendation.className = 'start-recommendation';
   recommendation.textContent = '(keyboard and screen > 480px recommended)';
+
+  const introQuote = document.createElement('div');
+  introQuote.className = 'glossary-example';
+  const quotedWord = document.createElement('em');
+  quotedWord.textContent = 'typernator';
+  introQuote.append('The blocks kept falling, but the ', quotedWord, ' never stopped typing.');
 
   const controls = document.createElement('ul');
   controls.className = 'start-controls';
@@ -208,7 +232,133 @@ export function mountStartScreen(
 
   const startInstructions = document.createElement('div');
   startInstructions.className = 'start-instructions';
-  startInstructions.append(tagline, recommendation, controls, rules);
+
+  const instructionTabs = document.createElement('div');
+  instructionTabs.className = 'start-instruction-tabs';
+  instructionTabs.setAttribute('role', 'tablist');
+  instructionTabs.setAttribute('aria-label', 'Start screen sections');
+
+  const instructionPanels = document.createElement('div');
+  instructionPanels.className = 'start-instruction-panels';
+
+  const tabButtons = new Map<InstructionPanelId, HTMLButtonElement>();
+  const instructionPanelElements = new Map<InstructionPanelId, HTMLDivElement>();
+  const tabLabels: Record<InstructionPanelId, string> = {
+    definition: 'Definition',
+    controls: 'Controls',
+    rules: 'Rules',
+  };
+  let activeInstructionPanel: InstructionPanelId = 'definition';
+  let instructionAnimationTimer = 0;
+
+  for (const id of instructionPanelIds) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'start-instruction-tab';
+    tab.id = `start-instruction-tab-${id}`;
+    tab.textContent = tabLabels[id];
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', `start-instruction-panel-${id}`);
+    tab.setAttribute('aria-selected', String(id === activeInstructionPanel));
+    tab.tabIndex = id === activeInstructionPanel ? 0 : -1;
+    tab.classList.toggle('is-active', id === activeInstructionPanel);
+    instructionTabs.append(tab);
+    tabButtons.set(id, tab);
+
+    const content = document.createElement('div');
+    content.className = `start-instruction-panel start-instruction-panel-${id}`;
+    content.id = `start-instruction-panel-${id}`;
+    content.setAttribute('role', 'tabpanel');
+    content.setAttribute('aria-labelledby', tab.id);
+    content.setAttribute('aria-hidden', String(id !== activeInstructionPanel));
+    content.classList.toggle('is-active', id === activeInstructionPanel);
+    instructionPanels.append(content);
+    instructionPanelElements.set(id, content);
+  }
+
+  instructionPanelElements.get('definition')?.append(tagline, recommendation, introQuote);
+  instructionPanelElements.get('controls')?.append(controls);
+  instructionPanelElements.get('rules')?.append(rules);
+  startInstructions.append(instructionTabs, instructionPanels);
+
+  const syncInstructionTabs = () => {
+    const tabsEnabled = !panel.classList.contains('is-paused');
+    instructionTabs.hidden = !tabsEnabled;
+    for (const id of instructionPanelIds) {
+      const tab = tabButtons.get(id);
+      const content = instructionPanelElements.get(id);
+      if (!tab || !content) continue;
+      const active = id === activeInstructionPanel;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = tabsEnabled ? 0 : -1;
+      content.setAttribute('aria-hidden', String(tabsEnabled && !active));
+    }
+  };
+
+  const resetInstructionTabs = () => {
+    if (instructionAnimationTimer) window.clearTimeout(instructionAnimationTimer);
+    instructionAnimationTimer = 0;
+    activeInstructionPanel = 'definition';
+    for (const id of instructionPanelIds) {
+      const tab = tabButtons.get(id);
+      const content = instructionPanelElements.get(id);
+      const active = id === activeInstructionPanel;
+      tab?.classList.toggle('is-active', active);
+      tab?.setAttribute('aria-selected', String(active));
+      if (tab) tab.tabIndex = 0;
+      content?.classList.remove('is-entering', 'is-exiting');
+      content?.classList.toggle('is-active', active);
+    }
+    syncInstructionTabs();
+  };
+
+  const activateInstructionTab = (id: InstructionPanelId, focusTab = false) => {
+    playSound(navigateSound);
+    if (id === activeInstructionPanel) {
+      if (focusTab) tabButtons.get(id)?.focus();
+      return;
+    }
+    if (instructionAnimationTimer) window.clearTimeout(instructionAnimationTimer);
+    instructionAnimationTimer = 0;
+    for (const panelId of instructionPanelIds) {
+      instructionPanelElements.get(panelId)?.classList.remove('is-entering', 'is-exiting');
+    }
+    const outgoing = instructionPanelElements.get(activeInstructionPanel);
+    const incoming = instructionPanelElements.get(id);
+    if (!outgoing || !incoming) return;
+    outgoing.classList.remove('is-active');
+    outgoing.classList.add('is-exiting');
+    incoming.classList.add('is-active', 'is-entering');
+    activeInstructionPanel = id;
+    syncInstructionTabs();
+    if (focusTab) tabButtons.get(id)?.focus();
+
+    const finishTransition = () => {
+      outgoing.classList.remove('is-exiting');
+      incoming.classList.remove('is-entering');
+      instructionAnimationTimer = 0;
+    };
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    instructionAnimationTimer = window.setTimeout(finishTransition, reducedMotion ? 0 : instructionPanelTransitionMs);
+  };
+
+  for (const id of instructionPanelIds) {
+    tabButtons.get(id)?.addEventListener('click', () => activateInstructionTab(id));
+  }
+  instructionTabs.addEventListener('keydown', (event) => {
+    const currentIndex = instructionPanelIds.indexOf(activeInstructionPanel);
+    const nextIndex = event.key === 'ArrowRight'
+      ? (currentIndex + 1) % instructionPanelIds.length
+      : event.key === 'ArrowLeft'
+        ? (currentIndex + instructionPanelIds.length - 1) % instructionPanelIds.length
+        : -1;
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    const nextId = instructionPanelIds[nextIndex];
+    if (nextId) activateInstructionTab(nextId, true);
+  });
+  syncInstructionTabs();
 
   const goBack = document.createElement('button');
   goBack.type = 'button';
@@ -274,6 +424,7 @@ export function mountStartScreen(
     exitTimer = 0;
     screen.hidden = true;
     screen.classList.remove('is-fading-out');
+    title.classList.remove('is-flying-out', 'is-paused-title-entering', 'is-paused-title-pulsing');
     root.classList.remove('is-paused-glossary-on-top', 'is-header-pregame');
     instructionsVisible = false;
     archivePreviewVisible = false;
@@ -344,6 +495,10 @@ export function mountStartScreen(
     if (screen.hidden || transitioning) return;
     setRestartDialogOpen(false);
     transitioning = true;
+    if (resumeMode && (title.classList.contains('is-paused-title-entering') || title.classList.contains('is-paused-title-pulsing'))) {
+      title.classList.remove('is-paused-title-entering', 'is-paused-title-pulsing');
+      title.classList.add('is-flying-out');
+    }
     instructionsVisible = false;
     archivePreviewVisible = false;
     screen.classList.add('is-fading-out');
@@ -469,8 +624,20 @@ export function mountStartScreen(
     panel.style.removeProperty('--paused-instructions-height');
     const isPaused = resume && !gameOver;
     const showVictoryGlossary = isPaused && victoryWord.length > 0;
-    title.textContent = isPaused ? 'GAME PAUSED' : 'typernator';
+    title.classList.remove('is-flying-out', 'is-paused-title-entering', 'is-paused-title-pulsing');
+    if (
+      isPaused
+      && window.matchMedia('(max-height: 899px)').matches
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      title.classList.add('is-paused-title-entering');
+    }
+    titleWord.textContent = isPaused ? 'GAME PAUSED' : 'typernator';
+    pronunciation.hidden = isPaused;
+    partOfSpeech.hidden = isPaused;
     panel.classList.toggle('is-paused', isPaused);
+    if (isPaused) syncInstructionTabs();
+    else resetInstructionTabs();
     panel.classList.toggle('is-showing-glossary', showVictoryGlossary);
     root.classList.toggle('is-paused-glossary-on-top', showVictoryGlossary);
     goBack.hidden = !gameOver;
@@ -488,7 +655,8 @@ export function mountStartScreen(
     if (archivePreview) window.dispatchEvent(new Event('typernator:show-archive-preview'));
     window.addEventListener('keydown', onKey, true);
     if (gameOver) goBack.focus();
-    else start.focus();
+    else if (isPaused) start.focus();
+    else tabButtons.get('definition')?.focus();
   };
 
   goBack.addEventListener('click', dismissToGameOver);
@@ -522,6 +690,7 @@ export function mountStartScreen(
   pinToCursor(start);
 
   window.addEventListener('resize', () => {
+    syncInstructionTabs();
     if (screen.hidden) return;
     if (panel.classList.contains('is-paused-layout')) {
       window.requestAnimationFrame(positionPausedContent);
@@ -535,7 +704,7 @@ export function mountStartScreen(
   screen.append(dateLabel, panel);
   root.append(screen, restartDialog);
   positionStartContent();
-  start.focus();
+  tabButtons.get('definition')?.focus();
   return {
     begin,
     goBack: dismissToGameOver,

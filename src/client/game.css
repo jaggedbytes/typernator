@@ -809,6 +809,19 @@ body {
   display: contents;
 }
 
+.start-instruction-tabs {
+  display: none;
+}
+
+.start-instruction-tabs[hidden] {
+  display: none !important;
+}
+
+.start-instruction-panels,
+.start-instruction-panel {
+  display: contents;
+}
+
 .start-screen h1 {
   margin: 0;
   font-family: ui-monospace, 'Cascadia Code', monospace;
@@ -818,7 +831,21 @@ body {
   color: #3ddc84;
 }
 
-.start-screen h1::after {
+.start-title-pronunciation,
+.start-title-pos {
+  display: block;
+}
+
+.start-title-pronunciation[hidden],
+.start-title-pos[hidden] {
+  display: none;
+}
+
+.start-title-label {
+  white-space: nowrap;
+}
+
+.start-title-label::after {
   display: inline-block;
   width: 0.08em;
   height: 0.8em;
@@ -1755,7 +1782,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .start-screen h1::after {
+  .start-title-label::after {
     animation: none;
   }
 
@@ -1765,6 +1792,12 @@ body {
   .sound-trigger,
   .header-menu-toggle {
     transition: none;
+  }
+
+  .start-instruction-panel.is-exiting,
+  .start-instruction-panel.is-entering,
+  .start-panel.is-paused-layout > .start-title {
+    animation: none;
   }
 
   .leaderboard-loading-dots span,
@@ -1956,12 +1989,12 @@ body {
   }
 
   .glossary-pos {
-    font-size: calc(9.6px * var(--game-element-scale));
+    font-size: max(10px, calc(9.6px * var(--game-element-scale)));
   }
 
   .glossary-phonetic {
     margin-top: calc(6px * var(--game-element-scale));
-    font-size: calc(12px * var(--game-element-scale));
+    font-size: max(10px, calc(12px * var(--game-element-scale)));
   }
 
   .glossary-definition {
@@ -2509,6 +2542,12 @@ body {
   }
 }
 
+@media (min-width: 480px) and (max-width: 600px) {
+  .start-screen .start-keys {
+    row-gap: 10px;
+  }
+}
+
 @media (min-width: 481px) {
   .start-panel {
     align-self: start;
@@ -2697,6 +2736,124 @@ body {
   }
 }
 
+.start-screen {
+  overflow-x: clip;
+}
+
+.start-screen::-webkit-scrollbar:horizontal {
+  display: none;
+}
+
+.start-panel:not(.is-paused) .start-instructions {
+  gap: 10px;
+  overflow: visible;
+}
+
+.start-panel:not(.is-paused) .start-instruction-tabs {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+}
+
+@media (min-width: 851px) {
+  .start-panel:not(.is-paused) .start-instruction-tabs {
+    gap: 16px;
+  }
+}
+
+.start-panel:not(.is-paused) .start-instruction-tab {
+  min-width: 0;
+  flex: 1 1 0;
+  border: 1px solid #4a5368;
+  border-radius: 999px;
+  padding: 7px 8px;
+  background: #171a22;
+  color: #c8c1b4;
+  font: 700 12px ui-monospace, 'Cascadia Code', monospace;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.start-panel:not(.is-paused) .start-instruction-tab.is-active {
+  border-color: #f4efe4;
+  background: #f4efe4;
+  color: #171a22;
+}
+
+.start-panel:not(.is-paused) .start-instruction-tab:focus-visible {
+  outline: 2px solid #f4efe4;
+  outline-offset: 2px;
+}
+
+.start-panel:not(.is-paused) .start-instruction-panels {
+  display: grid;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.start-panel:not(.is-paused) .start-instruction-panel {
+  display: block;
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.start-panel:not(.is-paused) .start-instruction-panel:not(.is-active):not(.is-entering):not(.is-exiting) {
+  display: none;
+}
+
+.start-panel:not(.is-paused) .start-instruction-panel-definition {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.start-panel:not(.is-paused) .start-tagline,
+.start-panel:not(.is-paused) .start-recommendation {
+  margin: 0;
+}
+
+.start-panel:not(.is-paused) .start-controls {
+  margin: 0;
+  row-gap: 14px;
+  line-height: 1.35;
+}
+
+.start-panel:not(.is-paused) .start-instruction-panel-controls.is-active .start-controls {
+  row-gap: 14px;
+}
+
+.start-panel:not(.is-paused) .start-rules {
+  margin: 0;
+  gap: 6px;
+  line-height: 1.35;
+}
+
+.start-panel:not(.is-paused) .start-instruction-panel.is-exiting {
+  animation: start-instruction-fly-out-right 240ms ease both;
+}
+
+.start-panel:not(.is-paused) .start-instruction-panel.is-entering {
+  animation: start-instruction-fly-in-left 240ms ease both;
+}
+
+@keyframes start-instruction-fly-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(100vw);
+  }
+}
+
+@keyframes start-instruction-fly-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-100vw);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 .start-panel.is-paused-layout {
   position: absolute;
   inset: 0;
@@ -2711,6 +2868,72 @@ body {
   top: var(--paused-title-top, 0px);
   right: 0;
   left: 0;
+}
+
+@media (max-height: 899px) {
+  .start-panel.is-paused-layout > .start-title {
+    top: calc(clamp(47px, calc(20px + 8.5625vw), 62px) + 36px);
+    right: 16px;
+    left: auto;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    font-size: 18px;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .start-panel.is-paused.is-paused-layout > .start-title {
+    font-size: 18px;
+    text-align: right;
+  }
+}
+
+@keyframes paused-title-fly-in {
+  from {
+    opacity: 0;
+    transform: translateX(100vw);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes paused-title-fly-out {
+  to {
+    opacity: 0;
+    transform: translateX(100vw);
+  }
+}
+
+@keyframes paused-title-pulse {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.start-panel.is-paused-layout > .start-title.is-paused-title-entering {
+  animation: paused-title-fly-in 280ms ease-out both;
+}
+
+.start-panel.is-paused-layout > .start-title.is-paused-title-pulsing {
+  animation: paused-title-pulse 3.2s ease-in-out infinite;
+}
+
+.start-panel.is-paused-layout > .start-title.is-flying-out {
+  animation: paused-title-fly-out 240ms ease-in both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-panel.is-paused-layout > .start-title.is-paused-title-entering,
+  .start-panel.is-paused-layout > .start-title.is-paused-title-pulsing,
+  .start-panel.is-paused-layout > .start-title.is-flying-out {
+    animation: none;
+  }
 }
 
 .start-panel.is-paused-layout .start-instructions {
@@ -2738,7 +2961,7 @@ body {
   margin-top: 0;
 }
 
-.start-panel.is-paused .start-title::after {
+.start-panel.is-paused .start-title-label::after {
   display: none;
 }
 
@@ -2747,6 +2970,10 @@ body {
     font-size: clamp(22px, 8vw, 32px);
     text-align: center;
   }
+}
+
+.start-panel.is-paused .start-instruction-panel-definition > .glossary-example {
+  display: none;
 }
 
 .start-panel.is-showing-glossary .start-tagline,
@@ -2874,48 +3101,6 @@ body {
   outline-offset: 3px;
 }
 
-.level-preview {
-  position: absolute;
-  z-index: 45;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: none;
-  opacity: 0;
-}
-
-.level-preview.is-shown {
-  animation: preview-pulse 3.2s ease-in-out infinite;
-}
-
-@keyframes preview-pulse {
-  0%,
-  100% {
-    opacity: 0.22;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.level-preview-dot {
-  border-radius: 50%;
-  background: #fff;
-}
-
-.level-preview-hp {
-  font-family: ui-monospace, 'Cascadia Code', monospace;
-  font-weight: 700;
-  line-height: 1;
-  color: #fff;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .level-preview.is-shown {
-    animation: none;
-    opacity: 1;
-  }
-}
 
 .game-over-restart {
   position: absolute;

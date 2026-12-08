@@ -13,7 +13,7 @@ import navigateSound from '../assets/navigate.wav';
 import { playStore } from '../session';
 import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
 import { playSound, primeSound } from '../ui/sound';
-import { hasStarted, isArchivePreviewVisible, isInstructionsVisible } from '../ui/start-screen';
+import { hasStarted, isInstructionsVisible } from '../ui/start-screen';
 import { paintGlossary } from '../ui/glossary';
 import { measureReadySeconds, paintVictoryWord } from '../ui/victory-word';
 import { noteBoardExploded, paintBankHealth } from '../ui/word-bank';
@@ -76,8 +76,6 @@ export class Game extends Phaser.Scene {
   private introArmed = true;
   private revealUntil = 0;
   private trackedWave = 0;
-  private introDot?: HTMLElement;
-  private introShown = false;
   private awaitClear = false;
   private sawDebris = false;
   private clearSince = 0;
@@ -117,14 +115,7 @@ export class Game extends Phaser.Scene {
     super('Game');
   }
 
-  showArchivePreview(): void {
-    const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 16;
-    this.syncIntroDot(true, this.scale.width, this.scale.height, top);
-  }
-
   create() {
-    const refreshArchivePreview = () => this.showArchivePreview();
-    window.addEventListener('typernator:show-archive-preview', refreshArchivePreview);
     this.graphics = this.add.graphics();
     this.cameras.main.setBackgroundColor(0x171a22);
     const draw = () => {
@@ -191,8 +182,6 @@ export class Game extends Phaser.Scene {
       this.unsubscribeHit?.();
       this.input.off('pointerdown', selectBlock);
       this.scale.off('resize', resize);
-      this.introDot?.remove();
-      window.removeEventListener('typernator:show-archive-preview', refreshArchivePreview);
     });
     draw();
   }
@@ -533,8 +522,6 @@ export class Game extends Phaser.Scene {
 
     this.syncReveal(snapshot);
     const intro = !hasStarted() || snapshot.status === 'over';
-    const showIntroDot = (!hasStarted() && snapshot.status !== 'over') || isArchivePreviewVisible();
-    this.syncIntroDot(showIntroDot, width, height, top);
     if (snapshot.status === 'over') {
       this.clearPlayfield();
       setActiveBlockAim(null);
@@ -598,71 +585,6 @@ export class Game extends Phaser.Scene {
     for (const label of this.totals.values()) label.setVisible(false);
   }
 
-  private syncIntroDot(show: boolean, width: number, height: number, top: number) {
-    const dot = this.introDot ?? this.createIntroDot();
-    if (!dot) return;
-    if (!show) {
-      if (!this.introShown) return;
-      this.introShown = false;
-      dot.classList.remove('is-shown');
-      dot.hidden = true;
-      return;
-    }
-    if (!this.placeIntroDot(dot, width, height, top)) return;
-    dot.hidden = false;
-    if (this.introShown) return;
-    dot.classList.remove('is-shown');
-    void dot.offsetWidth;
-    dot.classList.add('is-shown');
-    this.introShown = true;
-  }
-
-  private createIntroDot(): HTMLElement | undefined {
-    const host = document.getElementById('app');
-    const opening = blocksForLevel(1)[0];
-    if (!host || !opening) return undefined;
-    const dot = document.createElement('div');
-    dot.className = 'level-preview';
-    dot.hidden = true;
-    dot.setAttribute('aria-hidden', 'true');
-    const mark = document.createElement('span');
-    mark.className = 'level-preview-dot';
-    const hp = document.createElement('span');
-    hp.className = 'level-preview-hp';
-    hp.textContent = String(opening.hp);
-    dot.append(mark, hp);
-    host.append(dot);
-    this.introDot = dot;
-    return dot;
-  }
-
-  private placeIntroDot(dot: HTMLElement, width: number, height: number, top: number): boolean {
-    const opening = blocksForLevel(1)[0];
-    const canvas = document.querySelector('#game-container canvas');
-    const app = document.getElementById('app');
-    if (!opening || !(canvas instanceof HTMLCanvasElement) || !app || width === 0 || height === 0) return false;
-    const center = rainCenter(opening.lane, opening.columns, 0, width, height, top);
-    const bounds = canvas.getBoundingClientRect();
-    const host = app.getBoundingClientRect();
-    const scale = (bounds.width / width) * this.elementScale;
-    const radius = this.dotRadius * (bounds.width / width);
-    const mark = dot.querySelector('.level-preview-dot');
-    const hp = dot.querySelector('.level-preview-hp');
-    if (mark instanceof HTMLElement) {
-      mark.style.width = `${radius * 2}px`;
-      mark.style.height = `${radius * 2}px`;
-    }
-    if (hp instanceof HTMLElement) {
-      hp.style.marginTop = `${7 * scale}px`;
-      hp.style.fontSize = `${18 * scale}px`;
-    }
-    const x = bounds.left - host.left + (center.x / width) * bounds.width;
-    const y = bounds.top - host.top + (center.y / height) * bounds.height;
-    dot.style.left = `${x}px`;
-    dot.style.top = `${y}px`;
-    dot.style.transform = `translate(-50%, ${-radius}px)`;
-    return true;
-  }
 
   private shakeOffset(id: number): { x: number; y: number } {
     const shake = this.shakes.get(id);
