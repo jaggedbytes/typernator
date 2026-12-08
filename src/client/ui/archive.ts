@@ -75,7 +75,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   const play = document.createElement('button');
   play.type = 'button';
   play.className = 'archive-play';
-  play.textContent = 'Play selected day';
+  play.textContent = 'Load Selected Day';
 
   panel.append(header, list, pagination, play);
   dialog.append(panel);
@@ -97,7 +97,8 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   let totalPages = 1;
   let loading = false;
   const mobileArchive = window.matchMedia('(min-width: 320px) and (max-width: 480px)');
-  const pageSize = () => mobileArchive.matches ? 4 : 7;
+  const desktopArchive = window.matchMedia('(min-width: 481px)');
+  const pageSize = (): 3 => 3;
 
   const render = (animateEntries = false) => {
     list.replaceChildren();
@@ -107,7 +108,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
       }
     } else {
       for (const entry of entries) {
-        list.append(createArchiveRow(entry, selectedDate, animateEntries, () => {
+        list.append(createArchiveRow(entry, selectedDate, animateEntries, desktopArchive.matches, () => {
           selectedDate = entry.date;
           dateInput.value = entry.date;
           for (const dayRow of list.querySelectorAll<HTMLDivElement>('.archive-day[data-date]')) {
@@ -157,6 +158,18 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     }
   };
 
+  const positionDialog = () => {
+    if (mobileArchive.matches) return;
+    const rootBounds = root.getBoundingClientRect();
+    const triggerBounds = trigger.getBoundingClientRect();
+    const top = triggerBounds.bottom - rootBounds.top + 12;
+    const desiredRight = rootBounds.right - triggerBounds.right;
+    const maxRight = Math.max(12, rootBounds.width - panel.getBoundingClientRect().width - 12);
+    const right = Math.max(12, Math.min(desiredRight, maxRight));
+    dialog.style.setProperty('--archive-panel-top', `${top}px`);
+    dialog.style.setProperty('--archive-panel-right', `${right}px`);
+  };
+
   const setOpen = (open: boolean) => {
     dialog.hidden = !open;
     for (const element of background) element.inert = open;
@@ -164,6 +177,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     else resumeWpm('archive');
 
     if (open) {
+      positionDialog();
       void refresh();
       close.focus();
     } else {
@@ -201,6 +215,12 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   });
   trigger.addEventListener('click', () => setOpen(true));
   close.addEventListener('click', () => setOpen(false));
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) setOpen(false);
+  });
+  window.addEventListener('resize', () => {
+    if (!dialog.hidden && !mobileArchive.matches) positionDialog();
+  });
   window.addEventListener('keydown', (event) => {
     if (dialog.hidden) return;
     if (event.key === 'Escape') {
@@ -208,7 +228,10 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
       event.stopPropagation();
       setOpen(false);
     } else if (event.key === 'Tab') {
-      const focusables = [close, dateInput, ...list.querySelectorAll<HTMLButtonElement>('.archive-day-select, .archive-day-toggle'), newer, older, play];
+      const rowButtons = list.querySelectorAll<HTMLButtonElement>(mobileArchive.matches
+        ? '.archive-day-select, .archive-day-toggle'
+        : '.archive-day-select');
+      const focusables = [close, dateInput, ...rowButtons, newer, older, play];
       const current = focusables.findIndex((element) => element === document.activeElement);
       const next = event.shiftKey
         ? (current <= 0 ? focusables.length - 1 : current - 1)
@@ -259,6 +282,7 @@ function createArchiveRow(
   entry: DailyArchiveEntry,
   selectedDate: string,
   animate: boolean,
+  desktop: boolean,
   onSelect: () => void,
 ): HTMLDivElement {
   const row = document.createElement('div');
@@ -286,7 +310,7 @@ function createArchiveRow(
 
   const stats = document.createElement('span');
   stats.className = 'archive-secondary-stats';
-  stats.setAttribute('aria-hidden', 'true');
+  stats.setAttribute('aria-hidden', String(!desktop));
   if (entry.best) {
     const wordsEntered = entry.best.wordsEntered;
     const words = wordsEntered === undefined ? '—' : String(wordsEntered);
@@ -295,7 +319,11 @@ function createArchiveRow(
       : wordsEntered <= 0 || entry.best.durationMs <= 0
         ? '0'
         : String(Math.round((wordsEntered * 60_000) / entry.best.durationMs));
-    stats.textContent = `Attempt #${entry.best.attemptNumber ?? '—'}: ${formatDurationMinutes(entry.best.durationMs)} · ${words} words typed · ${wpm} WPM · (Total Attempts: ${entry.attempts})`;
+    const attemptNumber = entry.best.attemptNumber ?? '—';
+    const details = `${formatDurationMinutes(entry.best.durationMs)} · ${words} words typed · ${wpm} WPM`;
+    stats.textContent = desktop
+      ? `${details} · Total Attempts: ${entry.attempts}`
+      : `Attempt #${attemptNumber}: ${details} · (Total Attempts: ${entry.attempts})`;
   } else {
     stats.textContent = entry.attempts === 0 ? 'No attempts yet' : `${entry.attempts} attempts · No completed run`;
   }
@@ -303,7 +331,16 @@ function createArchiveRow(
   attempt.className = 'archive-attempt';
   attempt.setAttribute('aria-hidden', 'true');
   attempt.textContent = 'Stats from Best Attempt';
-  scoreLine.append(score, attempt);
+  scoreLine.append(score);
+  if (entry.best) {
+    const desktopMvp = document.createElement('span');
+    desktopMvp.className = 'archive-desktop-mvp';
+    desktopMvp.append(document.createTextNode(' · '));
+    appendArchiveMvp(desktopMvp, entry.best.mvpWord || entry.best.longestWord || '');
+    desktopMvp.append(document.createTextNode(` (From Attempt #${entry.best.attemptNumber ?? '—'})`));
+    scoreLine.append(desktopMvp);
+  }
+  scoreLine.append(attempt);
 
   const mvpLine = document.createElement('span');
   mvpLine.className = 'archive-mvp-line';
@@ -318,7 +355,7 @@ function createArchiveRow(
   select.addEventListener('click', onSelect);
   row.append(select);
 
-  if (entry.best) {
+  if (entry.best && !desktop) {
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'archive-day-toggle';
@@ -326,7 +363,7 @@ function createArchiveRow(
     toggle.setAttribute('aria-label', 'Show run details');
     toggle.setAttribute('aria-expanded', 'false');
     row.append(toggle);
-    makeArchiveRowInteractive(row, toggle, score, stats, mvp, attempt);
+    makeArchiveRowInteractive(row, toggle, score, stats, mvp, attempt, () => window.matchMedia('(min-width: 481px)').matches);
   }
   return row;
 }
@@ -351,9 +388,10 @@ function makeArchiveRowInteractive(
   stats: HTMLElement,
   mvp: HTMLElement,
   attempt: HTMLElement,
+  isDesktop: () => boolean,
 ): void {
   const toggleDetails = () => {
-    if (row.classList.contains('is-transitioning')) return;
+    if (isDesktop() || row.classList.contains('is-transitioning')) return;
     const showingDetails = !row.classList.contains('is-details-shown');
     row.classList.add('is-transitioning');
     toggle.setAttribute('aria-expanded', String(showingDetails));

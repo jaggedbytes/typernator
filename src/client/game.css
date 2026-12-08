@@ -715,6 +715,22 @@ body {
   font-family: ui-monospace, 'Cascadia Code', monospace;
 }
 
+@media (min-width: 481px) {
+  .archive-dialog {
+    display: block;
+    padding: 0;
+  }
+
+  .archive-panel {
+    position: absolute;
+    top: var(--archive-panel-top, 56px);
+    right: var(--archive-panel-right, 12px);
+    box-sizing: border-box;
+    width: min(34rem, calc(100% - 24px));
+    max-height: min(82vh, 720px);
+  }
+}
+
 .archive-header {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -912,6 +928,10 @@ body {
   transition: opacity 220ms ease, transform 220ms ease;
 }
 
+.archive-desktop-mvp {
+  display: none;
+}
+
 .archive-secondary-stats {
   position: absolute;
   inset: 0;
@@ -1044,6 +1064,89 @@ body {
   font: 700 11px ui-monospace, 'Cascadia Code', monospace;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+@media (min-width: 481px) {
+  .archive-panel {
+    gap: 10px;
+    padding: 24px;
+  }
+
+  .archive-play {
+    align-self: center;
+  }
+
+  .archive-header .archive-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    grid-area: auto;
+    justify-self: auto;
+  }
+
+  .archive-day {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 64px;
+    gap: 0;
+    padding: 4px 8px;
+  }
+
+  .archive-day-select {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'date'
+      'summary'
+      'stats';
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 2px;
+  }
+
+  .archive-day-date {
+    grid-area: date;
+  }
+
+  .archive-score-line {
+    grid-area: summary;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .archive-desktop-mvp {
+    display: inline;
+    min-width: 0;
+  }
+
+  .archive-mvp-line {
+    display: contents;
+  }
+
+  .archive-mvp,
+  .archive-attempt,
+  .archive-day-toggle {
+    display: none;
+  }
+
+  .archive-secondary-stats {
+    position: static;
+    grid-area: stats;
+    display: block;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: #c8c1b4;
+    font-size: 11px;
+    line-height: 1.4;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+    transition: none;
+  }
+
+  .archive-day.is-loading {
+    min-height: 64px;
+  }
 }
 
 .leaderboard-dialog {

@@ -108,7 +108,7 @@ const dailyLeaderboardPlayersKey = (date: string) => `typernator:daily:leaderboa
 const dailyLeaderboardRecentRunsKey = (date: string) => `typernator:daily:leaderboard:recent-runs:${date}`;
 const INSTALLATION_META_KEY = 'typernator:meta';
 const INSTALL_DAY_FIELD = 'dailyInstallDay';
-const ARCHIVE_PAGE_SIZE = 7;
+const ARCHIVE_PAGE_SIZE = 3;
 
 api.get('/daily/archive', async (c) => {
   const userId = context.userId;
@@ -119,7 +119,7 @@ api.get('/daily/archive', async (c) => {
   if (!Number.isInteger(requestedPage) || requestedPage < 0) {
     return c.json<ErrorResponse>({ status: 'error', message: 'Invalid archive page.' }, 400);
   }
-  if (requestedPageSize !== 4 && requestedPageSize !== ARCHIVE_PAGE_SIZE) {
+  if (requestedPageSize !== ARCHIVE_PAGE_SIZE) {
     return c.json<ErrorResponse>({ status: 'error', message: 'Invalid archive page size.' }, 400);
   }
 

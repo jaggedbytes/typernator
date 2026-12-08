@@ -64,7 +64,7 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
   const mobileLeaderboard = window.matchMedia('(min-width: 320px) and (max-width: 480px)');
 
   const render = () => {
-    const rankCount = mobileLeaderboard.matches ? 3 : 5;
+    const rankCount = 3;
     list.classList.toggle('is-loaded', !loading);
     list.replaceChildren();
     if (loading) {
@@ -83,7 +83,7 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
       }
       if (mobileLeaderboard.matches && currentPlayer?.additionalRun) {
         list.append(createAdditionalRunRow(currentPlayer.additionalRun, currentPlayer.username));
-      } else if (!mobileLeaderboard.matches && currentPlayer && currentPlayer.rank > 5) {
+      } else if (!mobileLeaderboard.matches && currentPlayer && currentPlayer.rank > rankCount) {
         const gap = document.createElement('li');
         gap.className = 'leaderboard-gap';
         gap.textContent = '…';

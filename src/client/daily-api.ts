@@ -10,7 +10,7 @@ import type {
 
 export type DailyRunSubmission = Pick<DailyBestRun, 'score' | 'durationMs' | 'longestWord' | 'mvpWord' | 'wordsEntered'>;
 
-export async function loadDailyArchive(page: number, pageSize: 4 | 7): Promise<DailyArchivePage> {
+export async function loadDailyArchive(page: number, pageSize: 3): Promise<DailyArchivePage> {
   const response = await fetch(`/api/daily/archive?page=${page}&pageSize=${pageSize}`);
   if (!response.ok) throw new Error(await errorMessage(response));
   const payload: unknown = await response.json();
