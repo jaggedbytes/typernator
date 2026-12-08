@@ -12,6 +12,7 @@ export function mountHud(
   getAttemptNumber: () => number | null,
   getActiveDay: () => string,
   getDayRecord: () => DailyArchiveEntry | null,
+  isDayRecordAvailable: () => boolean,
 ): void {
   let shown = '';
   let sawOver = false;
@@ -35,23 +36,26 @@ export function mountHud(
     const compactDate = window.matchMedia('(min-width: 320px) and (max-width: 480px)').matches;
     const preGame = !hasStarted() || isArchivePreviewVisible();
     const dayRecord = getDayRecord();
-    const nextAttempt = (dayRecord?.attempts ?? 0) + 1;
+    const attemptLabel = compact ? 'AT' : 'Attempt';
+    const scoreLabel = compact ? 'SC' : 'Score';
+    const nextAttempt = isDayRecordAvailable() ? (dayRecord?.attempts ?? 0) + 1 : null;
     const attemptNumber = preGame ? nextAttempt : getAttemptNumber() ?? nextAttempt;
     const labels = preGame
-      ? [`${compact ? 'AT' : 'Attempt'} #${attemptNumber}`]
+      ? [`${attemptLabel} #${attemptNumber ?? '..'}`]
       : [
-          `${compact ? 'AT' : 'Attempt'} #${attemptNumber}`,
+          `${attemptLabel} #${attemptNumber ?? '..'}`,
           `${compact ? 'LV' : 'Level'} ${snapshot.wave}`,
-          `${compact ? 'SC' : 'Score'} ${snapshot.score}`,
+          `${scoreLabel} ${snapshot.score}`,
           `${compact ? 'F' : 'Fault'} ${currentFaults()}`,
           `WPM ${currentWpm()}`,
         ];
     const best = preGame ? dayRecord?.best : null;
     const bestAttempt = best
-      ? `Best Attempt: Attempt #${best.attemptNumber ?? '—'} · Score ${best.score} · ${formatDurationMinutes(best.durationMs)} · ${best.wordsEntered ?? 0} words typed · MVP: ${best.mvpWord || '—'}`
+      ? `Best ${compact ? 'AT' : 'Attempt'}: #${best.attemptNumber ?? '—'} · ${scoreLabel} ${best.score}`
       : '';
+    if (bestAttempt) labels.push(bestAttempt);
     const dateLabel = formatHudDate(getActiveDay(), compactDate);
-    const next = `${dateLabel}\n${labels.join('\n')}\n${bestAttempt}`;
+    const next = `${dateLabel}\n${labels.join('\n')}`;
     if (next === shown) return;
     shown = next;
     const date = document.createElement('span');
@@ -61,17 +65,11 @@ export function mountHud(
     stats.className = preGame ? 'hud-stats is-pregame' : 'hud-stats';
     for (const label of labels) {
       const item = document.createElement('span');
-      item.className = 'hud-stat';
+      item.className = label === bestAttempt ? 'hud-stat is-best-attempt' : 'hud-stat';
       item.textContent = label;
       stats.append(item);
     }
     root.replaceChildren(date, stats);
-    if (bestAttempt) {
-      const bestLine = document.createElement('span');
-      bestLine.className = 'hud-best-attempt';
-      bestLine.textContent = bestAttempt;
-      root.append(bestLine);
-    }
   };
 
   store.subscribe(render);
@@ -85,9 +83,6 @@ export function mountHud(
   render();
 }
 
-function formatDurationMinutes(durationMs: number): string {
-  return `${Number((durationMs / 60_000).toFixed(1))} mins`;
-}
 
 function formatHudDate(day: string, compact: boolean): string {
   const date = dateFromUtcDay(day);

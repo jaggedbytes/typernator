@@ -45,22 +45,26 @@ document.addEventListener('DOMContentLoaded', () => {
   let activeDay = utcDay();
   let activeAttemptNumber: number | null = null;
   let activeDayRecord: DailyArchiveEntry | null = null;
+  let activeDayRecordAvailable = false;
   let dailyAttemptRequest: Promise<number | null> = Promise.resolve(null);
   let showStartInstructions = () => {};
 
   const refreshActiveDayRecord = (date: string) => {
     if (activeDay !== date) return;
     activeDayRecord = null;
+    activeDayRecordAvailable = false;
     window.dispatchEvent(new Event('typernator:daily-record-changed'));
     void loadDailyDay(date)
       .then((record) => {
         if (activeDay !== date) return;
         activeDayRecord = record;
+        activeDayRecordAvailable = true;
         window.dispatchEvent(new Event('typernator:daily-record-changed'));
       })
       .catch(() => {
         if (activeDay !== date) return;
         activeDayRecord = null;
+        activeDayRecordAvailable = false;
         window.dispatchEvent(new Event('typernator:daily-record-changed'));
       });
   };
@@ -114,7 +118,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const hud = document.getElementById('hud');
-  if (hud) mountHud(hud, playStore, () => activeAttemptNumber, () => activeDay, () => activeDayRecord);
+  if (hud) mountHud(
+    hud,
+    playStore,
+    () => activeAttemptNumber,
+    () => activeDay,
+    () => activeDayRecord,
+    () => activeDayRecordAvailable,
+  );
   const bank = document.getElementById('word-bank');
   const wordBank = bank ? mountWordBank(bank, playStore) : undefined;
   const stage = document.getElementById('game-container');

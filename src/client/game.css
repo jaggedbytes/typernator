@@ -265,16 +265,8 @@ body {
   white-space: nowrap;
 }
 
-.hud-best-attempt {
-  position: absolute;
-  top: 32px;
-  left: 16px;
-  max-width: min(700px, calc(100vw - 180px));
-  color: #c8c1b4;
-  font-size: 11px;
-  line-height: 1.25;
-  white-space: normal;
-  overflow-wrap: anywhere;
+.hud-stat.is-best-attempt {
+  margin-left: auto;
 }
 
 @media (min-width: 601px) {
@@ -286,7 +278,7 @@ body {
 
   .hud-stats.is-pregame {
     max-width: none;
-    flex: 0 0 auto;
+    flex: 1 1 auto;
     margin-left: 0;
     justify-content: flex-start;
   }
@@ -2142,9 +2134,8 @@ body {
     gap: 4px;
   }
 
-  .hud-best-attempt {
-    right: 160px;
-    font-size: 9px;
+  .hud-stats.is-pregame {
+    justify-content: flex-start;
   }
 
   .header-trigger-label {
