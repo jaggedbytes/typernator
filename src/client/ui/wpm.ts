@@ -4,7 +4,7 @@ let frozenAt = 0;
 let pausedAt = 0;
 let pausedMs = 0;
 const listeners = new Set<() => void>();
-const pauseReasons = new Set<'level' | 'archive' | 'leaderboard'>();
+const pauseReasons = new Set<'level' | 'archive' | 'leaderboard' | 'instructions'>();
 
 function emit(): void {
   for (const listener of listeners) listener();
@@ -42,7 +42,7 @@ export function freezeWpm(now = performance.now()): void {
 }
 
 /** Leave the ready pause out of the minutes. */
-export function pauseWpm(reason: 'level' | 'archive' | 'leaderboard' = 'level', now = performance.now()): void {
+export function pauseWpm(reason: 'level' | 'archive' | 'leaderboard' | 'instructions' = 'level', now = performance.now()): void {
   if (startedAt === 0 || frozenAt !== 0 || pauseReasons.has(reason)) return;
   pauseReasons.add(reason);
   if (pausedAt === 0) pausedAt = now;
@@ -50,7 +50,7 @@ export function pauseWpm(reason: 'level' | 'archive' | 'leaderboard' = 'level', 
 }
 
 /** Count minutes again once all pause reasons have cleared. */
-export function resumeWpm(reason: 'level' | 'archive' | 'leaderboard' = 'level', now = performance.now()): void {
+export function resumeWpm(reason: 'level' | 'archive' | 'leaderboard' | 'instructions' = 'level', now = performance.now()): void {
   if (!pauseReasons.delete(reason) || pausedAt === 0 || frozenAt !== 0 || pauseReasons.size > 0) return;
   pausedMs += Math.max(0, now - pausedAt);
   pausedAt = 0;

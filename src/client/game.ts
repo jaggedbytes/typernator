@@ -8,14 +8,15 @@ import { seedFromDay } from '../shared/words/pick-bank';
 import { dateFromUtcDay, utcDay } from '../shared/daily';
 import { beginFaults } from './ui/faults';
 import { beginPlayed, longestPlayed, mostScoredPlayed, playedWords } from './ui/played';
-import { currentElapsedMs, beginWpm } from './ui/wpm';
+import { currentElapsedMs, beginWpm, pauseWpm, resumeWpm } from './ui/wpm';
 import { recordDailyAttempt, recordDailyCompletion } from './daily-api';
 import { mountGameOver } from './ui/game-over';
 import { mountHud } from './ui/hud';
-import { mountStartScreen } from './ui/start-screen';
+import { hasStarted, mountStartScreen } from './ui/start-screen';
 import { mountArchive } from './ui/archive';
 import { mountLeaderboard } from './ui/leaderboard';
 import { mountSoundToggle } from './ui/sound-toggle';
+import { mountHeaderMenu } from './ui/header-menu';
 import { mountGlossary } from './ui/glossary';
 import { mountVictoryWord } from './ui/victory-word';
 import { mountWordBank } from './ui/word-bank';
@@ -91,13 +92,40 @@ document.addEventListener('DOMContentLoaded', () => {
     mountGlossary(stage);
   }
 
-  const startScreen = mountStartScreen(host, startDailyRun);
+  const gameRef: { instance?: Game } = {};
+  let collapseHeader = () => {};
+  const startScreen = mountStartScreen(
+    host,
+    () => {
+      collapseHeader();
+      startDailyRun();
+      gameRef.instance?.scene.resume('Game');
+    },
+    () => {
+      collapseHeader();
+      gameRef.instance?.scene.resume('Game');
+      resumeWpm('instructions');
+    },
+  );
   mountArchive(host, (date) => {
     activeDay = date;
     startScreen.setDate(date);
-    startScreen.show();
+    if (hasStarted() && playStore.get().status !== 'over') {
+      gameRef.instance?.scene.pause('Game');
+      pauseWpm('instructions');
+    }
+    startScreen.show(false);
   });
   mountLeaderboard(host, () => activeDay);
   mountSoundToggle(host);
-  new Game(config);
+  const headerMenu = mountHeaderMenu(host, () => {
+    const canResume = hasStarted() && playStore.get().status !== 'over';
+    if (canResume) {
+      gameRef.instance?.scene.pause('Game');
+      pauseWpm('instructions');
+    }
+    startScreen.show(canResume);
+  });
+  collapseHeader = headerMenu.collapse;
+  gameRef.instance = new Game(config);
 });

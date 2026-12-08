@@ -23,7 +23,7 @@ import { playSound, primeSound } from './sound';
 import { noteFault } from './faults';
 import { noteWordPlayed } from './played';
 import { noteWordEntered } from './wpm';
-import { hasStarted } from './start-screen';
+import { hasStarted, isInstructionsVisible } from './start-screen';
 
 let onBoardExploded: (() => void) | null = null;
 let onHealthLoss: ((delta: number) => void) | null = null;
@@ -634,7 +634,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): void {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!hasStarted()) return;
+    if (!hasStarted() || isInstructionsVisible()) return;
     const snapshot = store.get();
     if (snapshot.status === 'over') return;
     if (snapshot.status === 'bonus' || roundSealed(snapshot)) {

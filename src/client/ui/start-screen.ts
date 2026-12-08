@@ -9,6 +9,7 @@ import { dateFromUtcDay, utcDay } from '../../shared/daily';
 primeSound(startSound);
 
 let started = false;
+let instructionsVisible = false;
 
 type Keycap = {
   key: string;
@@ -24,15 +25,20 @@ export function hasStarted(): boolean {
   return started;
 }
 
+export function isInstructionsVisible(): boolean {
+  return instructionsVisible;
+}
+
 export type StartScreenController = {
   begin: () => void;
-  show: () => void;
+  show: (resume?: boolean) => void;
   setDate: (day: string) => void;
 };
 
-export function mountStartScreen(root: HTMLElement, onBegin: () => void): StartScreenController {
+export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResume: () => void): StartScreenController {
   const screen = document.createElement('div');
   screen.className = 'start-screen';
+  instructionsVisible = true;
   screen.setAttribute('role', 'dialog');
   screen.setAttribute('aria-labelledby', 'start-title');
 
@@ -149,14 +155,38 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void): StartS
   const start = document.createElement('button');
   start.type = 'button';
   start.className = 'start-game';
-  start.textContent = 'Start game';
+  start.textContent = 'Start Game';
+
+  let resumeMode = false;
+  let transitioning = false;
+  let exitTimer = 0;
+  const finishExit = () => {
+    if (!transitioning) return;
+    transitioning = false;
+    if (exitTimer) window.clearTimeout(exitTimer);
+    exitTimer = 0;
+    screen.hidden = true;
+    screen.classList.remove('is-fading-out');
+    instructionsVisible = false;
+  };
+
+  screen.addEventListener('transitionend', (event) => {
+    if (event.target === screen && event.propertyName === 'opacity') finishExit();
+  });
 
   const begin = () => {
-    started = true;
-    screen.hidden = true;
+    if (screen.hidden || transitioning) return;
+    transitioning = true;
+    screen.classList.add('is-fading-out');
     window.removeEventListener('keydown', onKey, true);
     playSound(startSound);
-    onBegin();
+    if (resumeMode) onResume();
+    else {
+      started = true;
+      onBegin();
+    }
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    exitTimer = window.setTimeout(finishExit, reducedMotion ? 0 : 300);
   };
 
   const onKey = (event: KeyboardEvent) => {
@@ -183,8 +213,18 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void): StartS
     dateLabel.setAttribute('aria-label', `${replayIcon.hidden ? '' : 'Replay '}${formatted}`);
   };
 
-  const show = () => {
+  const show = (resume = false) => {
+    if (exitTimer) window.clearTimeout(exitTimer);
+    transitioning = false;
+    resumeMode = resume;
+    instructionsVisible = true;
+    start.textContent = resume ? 'Resume Game' : 'Start Game';
+    start.disabled = false;
+    screen.classList.remove('is-fading-out');
     screen.hidden = false;
+    screen.classList.add('is-fading-in');
+    void screen.offsetWidth;
+    window.requestAnimationFrame(() => screen.classList.remove('is-fading-in'));
     window.addEventListener('keydown', onKey, true);
     start.focus();
   };
