@@ -13,12 +13,16 @@ import navigateSound from '../assets/navigate.wav';
 import { playStore } from '../session';
 import { onMissileHit, rememberBlockBottom, setActiveBlockAim, type Aim } from '../ui/aim';
 import { playSound, primeSound } from '../ui/sound';
-import { hasStarted, isInstructionsVisible } from '../ui/start-screen';
+import { hasStarted, isArchivePreviewVisible, isInstructionsVisible } from '../ui/start-screen';
 import { paintGlossary } from '../ui/glossary';
 import { measureReadySeconds, paintVictoryWord } from '../ui/victory-word';
 import { noteBoardExploded, paintBankHealth } from '../ui/word-bank';
 
 primeSound(explodeSound);
+
+export function showArchivePreview(): void {
+  window.dispatchEvent(new Event('typernator:show-archive-preview'));
+}
 
 const BLOCK_WIDTH = 96;
 const BLOCK_HEIGHT = 36;
@@ -116,7 +120,14 @@ export class Game extends Phaser.Scene {
     super('Game');
   }
 
+  showArchivePreview(): void {
+    const top = (document.getElementById('hud')?.offsetHeight ?? 36) + 16;
+    this.syncIntroDot(true, this.scale.width, this.scale.height, top);
+  }
+
   create() {
+    const refreshArchivePreview = () => this.showArchivePreview();
+    window.addEventListener('typernator:show-archive-preview', refreshArchivePreview);
     this.graphics = this.add.graphics();
     this.cameras.main.setBackgroundColor(0x171a22);
     const draw = () => {
@@ -184,6 +195,7 @@ export class Game extends Phaser.Scene {
       this.input.off('pointerdown', selectBlock);
       this.scale.off('resize', resize);
       this.introDot?.remove();
+      window.removeEventListener('typernator:show-archive-preview', refreshArchivePreview);
     });
     draw();
   }
@@ -524,7 +536,7 @@ export class Game extends Phaser.Scene {
 
     this.syncReveal(snapshot);
     const intro = !hasStarted() || snapshot.status === 'over';
-    this.syncIntroDot(intro, width, height, top);
+    this.syncIntroDot(intro || isArchivePreviewVisible(), width, height, top);
     if (snapshot.status === 'over') {
       this.clearPlayfield();
       setActiveBlockAim(null);

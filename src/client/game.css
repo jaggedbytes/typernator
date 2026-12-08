@@ -1324,8 +1324,9 @@ body {
 }
 
 .archive-play:disabled {
-  opacity: 0.55;
-  cursor: wait;
+  background: #4a5368;
+  color: #c8c1b4;
+  cursor: not-allowed;
 }
 
 .archive-close,
@@ -1506,6 +1507,7 @@ body {
   background: transparent;
   color: inherit;
   font: inherit;
+  text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
@@ -2468,7 +2470,8 @@ body {
   font-weight: 700;
 }
 
-.start-go-back {
+.start-go-back,
+.start-restart {
   position: absolute;
   z-index: 1;
   left: calc(50% - 100px);
@@ -2488,8 +2491,77 @@ body {
   cursor: pointer;
 }
 
-.start-go-back[hidden] {
+.start-go-back[hidden],
+.start-restart[hidden] {
   display: none;
+}
+
+.restart-dialog {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 72%);
+}
+
+.restart-dialog[hidden] {
+  display: none;
+}
+
+.restart-panel {
+  box-sizing: border-box;
+  width: min(24rem, 100%);
+  padding: 24px;
+  border: 1px solid #4a5368;
+  border-radius: 12px;
+  background: #1b202b;
+  box-shadow: 0 18px 60px rgb(0 0 0 / 45%);
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  text-align: left;
+}
+
+.restart-panel h2 {
+  margin: 0;
+  color: #f4efe4;
+  font-size: 18px;
+}
+
+.restart-panel p {
+  margin: 12px 0 20px;
+  color: #c8c1b4;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.restart-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.restart-actions button {
+  min-width: 72px;
+  border: 1px solid #4a5368;
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: #10131a;
+  color: #f4efe4;
+  font: 700 12px ui-monospace, 'Cascadia Code', monospace;
+  cursor: pointer;
+}
+
+.restart-actions .restart-confirm-yes {
+  border-color: #f4efe4;
+  background: #f4efe4;
+  color: #171a22;
+}
+
+.restart-actions button:focus-visible,
+.restart-actions button.is-keyboard-focused {
+  outline: 2px solid #f4efe4;
+  outline-offset: 3px;
 }
 
 .start-game {

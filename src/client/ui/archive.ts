@@ -10,7 +10,11 @@ import { createHeaderIcon } from './header-icon';
 import { playSound } from './sound';
 import { pauseWpm, resumeWpm } from './wpm';
 
-export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => void): void {
+export function mountArchive(
+  root: HTMLElement,
+  onPlayDay: (date: string) => void,
+  confirmLoad: (onConfirm: () => void) => void = (onConfirm) => onConfirm(),
+): void {
   const trigger = document.createElement('button');
   trigger.type = 'button';
   trigger.className = 'archive-trigger';
@@ -120,6 +124,11 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   const mobileArchive = window.matchMedia('(min-width: 320px) and (max-width: 480px)');
   const desktopArchive = window.matchMedia('(min-width: 481px)');
   const pageSize = (): 3 => 3;
+  const updatePlayButton = () => {
+    const selectedIsValid = selectedDate >= installDay && selectedDate <= today;
+    const hasSelectedEntry = entries.some((entry) => entry.date === selectedDate);
+    play.disabled = loading || loadFailed || !selectedIsValid || !hasSelectedEntry;
+  };
 
   const render = (animateEntries = false) => {
     list.replaceChildren();
@@ -137,7 +146,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
             dayRow.classList.toggle('is-selected', isSelected);
             dayRow.querySelector<HTMLButtonElement>('.archive-day-select')?.setAttribute('aria-pressed', String(isSelected));
           }
-          play.disabled = loading || selectedDate < installDay || selectedDate > today;
+          updatePlayButton();
         }));
       }
     }
@@ -145,8 +154,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     dateInput.min = installDay;
     dateInput.max = today;
     dateInput.value = selectedDate;
-    const selectedIsValid = selectedDate >= installDay && selectedDate <= today;
-    play.disabled = loading || !selectedIsValid;
+    updatePlayButton();
     newer.disabled = loading || !hasNewer;
     older.disabled = loading || !hasOlder;
     pageLabel.textContent = `${page + 1} of ${totalPages}`;
@@ -261,10 +269,13 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     void refresh(page + 1);
   });
   play.addEventListener('click', () => {
-    if (selectedDate < installDay || selectedDate > today) return;
-    playSound(hardPress);
-    setOpen(false);
-    onPlayDay(selectedDate);
+    if (play.disabled || selectedDate < installDay || selectedDate > today) return;
+    const loadSelectedDay = () => {
+      playSound(hardPress);
+      setOpen(false);
+      onPlayDay(selectedDate);
+    };
+    confirmLoad(loadSelectedDay);
   });
   trigger.addEventListener('click', () => {
     playSound(navigateSound);

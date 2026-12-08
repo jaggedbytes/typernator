@@ -1,5 +1,5 @@
 import { Boot } from './scenes/Boot';
-import { Game as MainGame } from './scenes/Game';
+import { Game as MainGame, showArchivePreview } from './scenes/Game';
 import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
 import { Preloader } from './scenes/Preloader';
@@ -127,7 +127,18 @@ document.addEventListener('DOMContentLoaded', () => {
       gameRef.instance?.scene.pause('Game');
       pauseWpm('instructions');
     }
-    startScreen.show(false);
+    startScreen.show(false, false, true);
+    showArchivePreview();
+  }, (onConfirm) => {
+    if (hasStarted() && playStore.get().status !== 'over') {
+      startScreen.showConfirmation(
+        'Load Selected Day?',
+        'Loading a new day will start a new game and count as an attempt to your current game. Are you sure?',
+        onConfirm,
+      );
+    } else {
+      onConfirm();
+    }
   });
   const headerMenu = mountHeaderMenu(host, () => {
     wordBank?.blurInput();

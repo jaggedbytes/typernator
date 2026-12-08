@@ -1,4 +1,5 @@
 import navigateSound from '../assets/navigate.wav';
+import rejectSound from '../assets/reject.wav';
 import startSound from '../assets/start.wav';
 
 import { pinToCursor } from './pin-cursor';
@@ -9,9 +10,11 @@ import { dateFromUtcDay, utcDay } from '../../shared/daily';
 
 primeSound(startSound);
 primeSound(navigateSound);
+primeSound(rejectSound);
 
 let started = false;
 let instructionsVisible = false;
+let archivePreviewVisible = false;
 
 type Keycap = {
   key: string;
@@ -31,10 +34,15 @@ export function isInstructionsVisible(): boolean {
   return instructionsVisible;
 }
 
+export function isArchivePreviewVisible(): boolean {
+  return archivePreviewVisible;
+}
+
 export type StartScreenController = {
   begin: () => void;
-  show: (resume?: boolean, gameOver?: boolean) => void;
+  show: (resume?: boolean, gameOver?: boolean, archivePreview?: boolean) => void;
   setDate: (day: string) => void;
+  showConfirmation: (title: string, description: string, onConfirm: () => void) => void;
 };
 
 export function mountStartScreen(
@@ -203,6 +211,44 @@ export function mountStartScreen(
   goBack.setAttribute('aria-label', 'Go back to Game Over');
   goBack.hidden = true;
 
+  const restart = document.createElement('button');
+  restart.type = 'button';
+  restart.className = 'start-restart';
+  restart.textContent = '↻';
+  restart.title = 'Restart Game';
+  restart.setAttribute('aria-label', 'Restart game');
+  restart.hidden = true;
+
+  const restartDialog = document.createElement('div');
+  restartDialog.className = 'restart-dialog';
+  restartDialog.hidden = true;
+  restartDialog.setAttribute('role', 'alertdialog');
+  restartDialog.setAttribute('aria-modal', 'true');
+  restartDialog.setAttribute('aria-labelledby', 'restart-title');
+  restartDialog.setAttribute('aria-describedby', 'restart-description');
+
+  const restartPanel = document.createElement('div');
+  restartPanel.className = 'restart-panel';
+  const restartTitle = document.createElement('h2');
+  restartTitle.id = 'restart-title';
+  restartTitle.textContent = 'Restart level?';
+  const restartDescription = document.createElement('p');
+  restartDescription.id = 'restart-description';
+  restartDescription.textContent = 'It will count as a new attempt.';
+  const restartActions = document.createElement('div');
+  restartActions.className = 'restart-actions';
+  const noRestart = document.createElement('button');
+  noRestart.type = 'button';
+  noRestart.className = 'restart-confirm-no';
+  noRestart.textContent = 'NO';
+  const yesRestart = document.createElement('button');
+  yesRestart.type = 'button';
+  yesRestart.className = 'restart-confirm-yes';
+  yesRestart.textContent = 'YES';
+  restartActions.append(noRestart, yesRestart);
+  restartPanel.append(restartTitle, restartDescription, restartActions);
+  restartDialog.append(restartPanel);
+
   const start = document.createElement('button');
   start.type = 'button';
   start.className = 'start-game';
@@ -211,6 +257,9 @@ export function mountStartScreen(
   let resumeMode = false;
   let transitioning = false;
   let exitTimer = 0;
+  let pendingConfirmation: (() => void) | undefined;
+  let confirmationReturnFocus: HTMLElement | null = null;
+  let inertBeforeConfirmation = new Map<HTMLElement, boolean>();
   const finishExit = () => {
     if (!transitioning) return;
     transitioning = false;
@@ -219,6 +268,7 @@ export function mountStartScreen(
     screen.hidden = true;
     screen.classList.remove('is-fading-out');
     instructionsVisible = false;
+    archivePreviewVisible = false;
   };
 
   screen.addEventListener('transitionend', (event) => {
@@ -237,14 +287,61 @@ export function mountStartScreen(
     exitTimer = window.setTimeout(finishExit, reducedMotion ? 0 : 300);
   };
 
-  const begin = () => {
+  const setRestartDialogOpen = (open: boolean) => {
+    restartDialog.hidden = !open;
+    if (open) {
+      inertBeforeConfirmation = new Map();
+      for (const child of root.children) {
+        if (!(child instanceof HTMLElement) || child === restartDialog) continue;
+        inertBeforeConfirmation.set(child, child.inert);
+        child.inert = true;
+      }
+      return;
+    }
+    for (const [child, wasInert] of inertBeforeConfirmation) child.inert = wasInert;
+    inertBeforeConfirmation.clear();
+  };
+
+  const clearConfirmationFocus = () => {
+    noRestart.classList.remove('is-keyboard-focused');
+    yesRestart.classList.remove('is-keyboard-focused');
+  };
+
+  const focusConfirmationButton = (button: HTMLButtonElement) => {
+    clearConfirmationFocus();
+    button.classList.add('is-keyboard-focused');
+    button.focus();
+  };
+
+  const closeRestartDialog = () => {
+    pendingConfirmation = undefined;
+    setRestartDialogOpen(false);
+    clearConfirmationFocus();
+    if (confirmationReturnFocus?.isConnected) confirmationReturnFocus.focus();
+    confirmationReturnFocus = null;
+  };
+
+  const showConfirmation = (confirmationTitle: string, description: string, onConfirm: () => void) => {
+    pendingConfirmation = onConfirm;
+    confirmationReturnFocus = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    restartTitle.textContent = confirmationTitle;
+    restartDescription.textContent = description;
+    setRestartDialogOpen(true);
+    focusConfirmationButton(noRestart);
+  };
+
+  const begin = (forceNewRun = false) => {
     if (screen.hidden || transitioning) return;
+    setRestartDialogOpen(false);
     transitioning = true;
     instructionsVisible = false;
+    archivePreviewVisible = false;
     screen.classList.add('is-fading-out');
     window.removeEventListener('keydown', onKey, true);
     playSound(startSound);
-    if (resumeMode) onResume();
+    if (resumeMode && !forceNewRun) onResume();
     else {
       started = true;
       onBegin();
@@ -254,7 +351,32 @@ export function mountStartScreen(
   };
 
   const onKey = (event: KeyboardEvent) => {
-    if (screen.hidden || !(event.target instanceof Node) || !screen.contains(event.target)) return;
+    if (
+      (screen.hidden && restartDialog.hidden) ||
+      !(event.target instanceof Node) ||
+      (!screen.contains(event.target) && !restartDialog.contains(event.target))
+    ) return;
+    if (!restartDialog.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        playSound(rejectSound);
+        closeRestartDialog();
+      } else if (event.key === 'Tab') {
+        const focusables = [noRestart, yesRestart];
+        const current = focusables.findIndex((button) => button === document.activeElement);
+        const next = event.shiftKey
+          ? (current <= 0 ? focusables.length - 1 : current - 1)
+          : (current < 0 || current === focusables.length - 1 ? 0 : current + 1);
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const nextButton = focusables[next];
+        if (nextButton) focusConfirmationButton(nextButton);
+      } else {
+        event.stopImmediatePropagation();
+      }
+      return;
+    }
     if (event.target instanceof HTMLButtonElement && event.target !== start) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
@@ -277,12 +399,15 @@ export function mountStartScreen(
     dateLabel.setAttribute('aria-label', `${replayIcon.hidden ? '' : 'Replay '}${formatted}`);
   };
 
-  const show = (resume = false, gameOver = false) => {
+  const show = (resume = false, gameOver = false, archivePreview = false) => {
     if (exitTimer) window.clearTimeout(exitTimer);
     transitioning = false;
     resumeMode = resume;
     instructionsVisible = true;
+    archivePreviewVisible = archivePreview;
     goBack.hidden = !gameOver;
+    restart.hidden = !resume || gameOver;
+    setRestartDialogOpen(false);
     start.textContent = resume ? 'Resume Game' : 'Start Game';
     start.disabled = false;
     screen.classList.remove('is-fading-out');
@@ -296,17 +421,41 @@ export function mountStartScreen(
   };
 
   goBack.addEventListener('click', dismissToGameOver);
-  start.addEventListener('click', begin);
+  restart.addEventListener('click', () => {
+    if (restart.hidden || screen.hidden || transitioning) return;
+    playSound(navigateSound);
+    showConfirmation('Restart level?', 'It will count as a new attempt.', () => begin(true));
+  });
+  restartActions.addEventListener('pointerdown', clearConfirmationFocus);
+  noRestart.addEventListener('click', () => {
+    playSound(rejectSound);
+    closeRestartDialog();
+  });
+  restartDialog.addEventListener('click', (event) => {
+    if (event.target !== restartDialog) return;
+    playSound(rejectSound);
+    closeRestartDialog();
+  });
+  yesRestart.addEventListener('click', () => {
+    const onConfirm = pendingConfirmation;
+    pendingConfirmation = undefined;
+    confirmationReturnFocus = null;
+    clearConfirmationFocus();
+    setRestartDialogOpen(false);
+    onConfirm?.();
+  });
+  start.addEventListener('click', () => begin());
   window.addEventListener('keydown', onKey, true);
   pinToCursor(goBack);
+  pinToCursor(restart);
   pinToCursor(start);
 
   setDate(utcDay());
-  panel.append(title, tagline, recommendation, controls, rules, goBack, start);
+  panel.append(title, tagline, recommendation, controls, rules, goBack, restart, start);
   screen.append(dateLabel, panel);
-  root.append(screen);
+  root.append(screen, restartDialog);
   start.focus();
-  return { begin, show, setDate };
+  return { begin, show, setDate, showConfirmation };
 }
 
 function fillLine(item: HTMLElement, pieces: readonly Piece[], splitRight = false): void {
