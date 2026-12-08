@@ -22,7 +22,7 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
     } else if (snapshot.status === 'play') {
       resumeWpm();
     }
-    const compact = window.matchMedia('(min-width: 320px) and (max-width: 360px)').matches;
+    const compact = window.matchMedia('(min-width: 320px) and (max-width: 480px)').matches;
     const labels = [
       `${compact ? 'LV' : 'Level'} ${snapshot.wave}`,
       `${compact ? 'SC' : 'Score'} ${snapshot.score}`,

@@ -1,3 +1,4 @@
+import navigateSound from '../assets/navigate.wav';
 import startSound from '../assets/start.wav';
 
 import { pinToCursor } from './pin-cursor';
@@ -7,6 +8,7 @@ import { dateFromUtcDay, utcDay } from '../../shared/daily';
 
 
 primeSound(startSound);
+primeSound(navigateSound);
 
 let started = false;
 let instructionsVisible = false;
@@ -31,11 +33,16 @@ export function isInstructionsVisible(): boolean {
 
 export type StartScreenController = {
   begin: () => void;
-  show: (resume?: boolean) => void;
+  show: (resume?: boolean, gameOver?: boolean) => void;
   setDate: (day: string) => void;
 };
 
-export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResume: () => void): StartScreenController {
+export function mountStartScreen(
+  root: HTMLElement,
+  onBegin: () => void,
+  onResume: () => void,
+  onGoBack: () => void
+): StartScreenController {
   const screen = document.createElement('div');
   screen.className = 'start-screen';
   instructionsVisible = true;
@@ -185,6 +192,14 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
     rules.append(item);
   }
 
+  const goBack = document.createElement('button');
+  goBack.type = 'button';
+  goBack.className = 'start-go-back';
+  goBack.textContent = '↶';
+  goBack.title = 'Go Back';
+  goBack.setAttribute('aria-label', 'Go back to Game Over');
+  goBack.hidden = true;
+
   const start = document.createElement('button');
   start.type = 'button';
   start.className = 'start-game';
@@ -206,6 +221,18 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
   screen.addEventListener('transitionend', (event) => {
     if (event.target === screen && event.propertyName === 'opacity') finishExit();
   });
+
+  const dismissToGameOver = () => {
+    if (screen.hidden || transitioning) return;
+    transitioning = true;
+    instructionsVisible = false;
+    screen.classList.add('is-fading-out');
+    window.removeEventListener('keydown', onKey, true);
+    playSound(navigateSound);
+    onGoBack();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    exitTimer = window.setTimeout(finishExit, reducedMotion ? 0 : 300);
+  };
 
   const begin = () => {
     if (screen.hidden || transitioning) return;
@@ -247,11 +274,12 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
     dateLabel.setAttribute('aria-label', `${replayIcon.hidden ? '' : 'Replay '}${formatted}`);
   };
 
-  const show = (resume = false) => {
+  const show = (resume = false, gameOver = false) => {
     if (exitTimer) window.clearTimeout(exitTimer);
     transitioning = false;
     resumeMode = resume;
     instructionsVisible = true;
+    goBack.hidden = !gameOver;
     start.textContent = resume ? 'Resume Game' : 'Start Game';
     start.disabled = false;
     screen.classList.remove('is-fading-out');
@@ -260,15 +288,18 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
     void screen.offsetWidth;
     window.requestAnimationFrame(() => screen.classList.remove('is-fading-in'));
     window.addEventListener('keydown', onKey, true);
-    start.focus();
+    if (gameOver) goBack.focus();
+    else start.focus();
   };
 
+  goBack.addEventListener('click', dismissToGameOver);
   start.addEventListener('click', begin);
   window.addEventListener('keydown', onKey, true);
+  pinToCursor(goBack);
   pinToCursor(start);
 
   setDate(utcDay());
-  panel.append(title, tagline, recommendation, controls, rules, start);
+  panel.append(title, tagline, recommendation, controls, rules, goBack, start);
   screen.append(dateLabel, panel);
   root.append(screen);
   start.focus();

@@ -42,7 +42,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const app = document.getElementById('app');
   const host = app ?? document.body;
   let activeDay = utcDay();
-  let dailyAttemptRequest: Promise<void> = Promise.resolve();
+  let activeAttemptNumber: number | null = null;
+  let dailyAttemptRequest: Promise<number | null> = Promise.resolve(null);
 
   const startDailyRun = () => {
     const date = dateFromUtcDay(activeDay);
@@ -51,11 +52,18 @@ document.addEventListener('DOMContentLoaded', () => {
     beginWpm();
     beginPlayed();
     beginFaults();
+    activeAttemptNumber = null;
     dailyAttemptRequest = recordDailyAttempt(activeDay)
-      .then(() => {
+      .then((attempts) => {
+        activeAttemptNumber = attempts;
+        window.dispatchEvent(new Event('daily-attempt-recorded'));
         window.dispatchEvent(new Event('daily-archive-changed'));
+        return attempts;
       })
-      .catch((error: unknown) => console.error('Could not save daily attempt:', error));
+      .catch((error: unknown) => {
+        console.error('Could not save daily attempt:', error);
+        return null;
+      });
   };
 
   if (app) {
@@ -79,7 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
           window.dispatchEvent(new Event('daily-leaderboard-changed'));
         })
         .catch((error: unknown) => console.error('Could not save daily result:', error));
-    });
+    }, () => activeAttemptNumber);
   }
 
   const hud = document.getElementById('hud');
@@ -108,6 +116,7 @@ document.addEventListener('DOMContentLoaded', () => {
       resumeWpm('instructions');
       wordBank?.focusInput();
     },
+    () => collapseHeader(),
   );
   mountArchive(host, (date) => {
     activeDay = date;
@@ -122,12 +131,13 @@ document.addEventListener('DOMContentLoaded', () => {
   mountSoundToggle(host);
   const headerMenu = mountHeaderMenu(host, () => {
     wordBank?.blurInput();
-    const canResume = hasStarted() && playStore.get().status !== 'over';
+    const gameOver = playStore.get().status === 'over';
+    const canResume = hasStarted() && !gameOver;
     if (canResume) {
       gameRef.instance?.scene.pause('Game');
       pauseWpm('instructions');
     }
-    startScreen.show(canResume);
+    startScreen.show(canResume, gameOver);
   });
   collapseHeader = headerMenu.collapse;
   gameRef.instance = new Game(config);

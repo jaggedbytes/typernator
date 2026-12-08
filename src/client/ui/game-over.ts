@@ -5,7 +5,7 @@ import { currentFaults, totalScore } from './faults';
 import { pinToCursor } from './pin-cursor';
 import { highestScoredPlayed, longestPlayed, playedWords, type PlayedWord } from './played';
 import { playSound, primeSound } from './sound';
-import { currentWpm } from './wpm';
+import { currentElapsedMs, currentWpm } from './wpm';
 
 primeSound(startSound);
 
@@ -13,11 +13,15 @@ export function mountGameOver(
   root: HTMLElement,
   store: PlayStore,
   onRestart: () => void,
-  onComplete: (snapshot: PlaySnapshot) => void
+  onComplete: (snapshot: PlaySnapshot) => void,
+  getAttemptNumber: () => number | null
 ): void {
   const screen = document.createElement('div');
   screen.className = 'game-over';
   screen.hidden = true;
+
+  const content = document.createElement('div');
+  content.className = 'game-over-content';
 
   const title = document.createElement('h1');
   title.textContent = 'Game over';
@@ -36,7 +40,8 @@ export function mountGameOver(
   });
   pinToCursor(again);
 
-  screen.append(title, summary, highlights, again);
+  content.append(title, summary, highlights, again);
+  screen.append(content);
   root.append(screen);
 
   let shown = false;
@@ -45,7 +50,7 @@ export function mountGameOver(
     const over = snapshot.status === 'over';
     screen.hidden = !over;
     summary.textContent = `Level ${snapshot.wave}`;
-    paintHighlights(highlights, snapshot.score);
+    paintHighlights(highlights, snapshot.score, getAttemptNumber(), currentElapsedMs());
     if (over && !shown) {
       again.focus();
       onComplete(snapshot);
@@ -54,10 +59,16 @@ export function mountGameOver(
   };
 
   store.subscribe(render);
+  window.addEventListener('daily-attempt-recorded', render);
   render();
 }
 
-function paintHighlights(highlights: HTMLElement, score: number): void {
+function paintHighlights(
+  highlights: HTMLElement,
+  score: number,
+  attemptNumber: number | null,
+  durationMs: number
+): void {
   const words = playedWords();
   const longest = longestPlayed(words);
   const best = highestScoredPlayed(words);
@@ -69,6 +80,8 @@ function paintHighlights(highlights: HTMLElement, score: number): void {
     best ? `Highest ${best.word} ${best.points} ${rarityMultiplier(best.word)}` : '',
     `Score ${score} ${faults} ${total}`,
     `Fault ${faults}`,
+    `Attempt ${attemptNumber ?? '—'}`,
+    `Time Played ${formatDurationMinutes(durationMs)}`,
     `Words Typed ${words.length}`,
     `Words Per Minute (WPM) ${wpm}`,
   ].join('\n');
@@ -79,6 +92,8 @@ function paintHighlights(highlights: HTMLElement, score: number): void {
   if (best) appendWord(highlights, 'Highest', best, true);
   appendScore(highlights, score, faults, total);
   appendValue(highlights, 'Fault', String(faults), true);
+  appendValue(highlights, 'Attempt', attemptNumber === null ? '—' : String(attemptNumber));
+  appendValue(highlights, 'Time Played', formatDurationMinutes(durationMs));
   appendValue(highlights, 'Words Typed', String(words.length));
   appendValue(highlights, 'Words Per Minute (WPM)', String(wpm));
 }
@@ -137,6 +152,10 @@ function wordPill(word: string): HTMLElement {
   const multiplier = rarityMultiplier(word);
   if (multiplier !== 1) pill.append(rarityMark(multiplier));
   return pill;
+}
+
+function formatDurationMinutes(durationMs: number): string {
+  return `${Number((durationMs / 60_000).toFixed(1))} mins`;
 }
 
 function rarityMark(multiplier: 1.5 | 2 | 3): HTMLElement {

@@ -26,8 +26,21 @@ export async function loadDailyLeaderboard(date: string): Promise<DailyLeaderboa
   return payload;
 }
 
-export async function recordDailyAttempt(date: string): Promise<void> {
-  await postDaily('/api/daily/attempt', { date });
+export async function recordDailyAttempt(date: string): Promise<number> {
+  const response = await fetch('/api/daily/attempt', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response));
+  const payload: unknown = await response.json();
+  if (
+    typeof payload !== 'object' || payload === null || !('attempts' in payload) ||
+    typeof payload.attempts !== 'number' || !Number.isSafeInteger(payload.attempts) || payload.attempts < 1
+  ) {
+    throw new Error('The daily attempt response was invalid.');
+  }
+  return payload.attempts;
 }
 
 export async function recordDailyCompletion(date: string, run: DailyRunSubmission): Promise<void> {
