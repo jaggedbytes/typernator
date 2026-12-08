@@ -1,5 +1,5 @@
 import { Boot } from './scenes/Boot';
-import { Game as MainGame, showArchivePreview } from './scenes/Game';
+import { Game as MainGame } from './scenes/Game';
 import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
 import { Preloader } from './scenes/Preloader';
@@ -9,7 +9,8 @@ import { dateFromUtcDay, utcDay } from '../shared/daily';
 import { beginFaults } from './ui/faults';
 import { beginPlayed, longestPlayed, mostScoredPlayed, playedWords } from './ui/played';
 import { currentElapsedMs, beginWpm, pauseWpm, resumeWpm } from './ui/wpm';
-import { recordDailyAttempt, recordDailyCompletion } from './daily-api';
+import { loadDailyDay, recordDailyAttempt, recordDailyCompletion } from './daily-api';
+import type { DailyArchiveEntry } from '../shared/daily';
 import { mountGameOver } from './ui/game-over';
 import { mountHud } from './ui/hud';
 import { hasStarted, mountStartScreen } from './ui/start-screen';
@@ -43,7 +44,27 @@ document.addEventListener('DOMContentLoaded', () => {
   const host = app ?? document.body;
   let activeDay = utcDay();
   let activeAttemptNumber: number | null = null;
+  let activeDayRecord: DailyArchiveEntry | null = null;
   let dailyAttemptRequest: Promise<number | null> = Promise.resolve(null);
+  let showStartInstructions = () => {};
+
+  const refreshActiveDayRecord = (date: string) => {
+    if (activeDay !== date) return;
+    activeDayRecord = null;
+    window.dispatchEvent(new Event('typernator:daily-record-changed'));
+    void loadDailyDay(date)
+      .then((record) => {
+        if (activeDay !== date) return;
+        activeDayRecord = record;
+        window.dispatchEvent(new Event('typernator:daily-record-changed'));
+      })
+      .catch(() => {
+        if (activeDay !== date) return;
+        activeDayRecord = null;
+        window.dispatchEvent(new Event('typernator:daily-record-changed'));
+      });
+  };
+  refreshActiveDayRecord(activeDay);
 
   const startDailyRun = () => {
     const date = dateFromUtcDay(activeDay);
@@ -67,7 +88,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   if (app) {
-    mountGameOver(app, playStore, startDailyRun, (snapshot) => {
+    mountGameOver(app, playStore, () => showStartInstructions(), (snapshot) => {
+      collapseHeader(true);
       const words = playedWords();
       const longest = longestPlayed(words);
       const mvp = mostScoredPlayed(words);
@@ -85,13 +107,14 @@ document.addEventListener('DOMContentLoaded', () => {
         .then(() => {
           window.dispatchEvent(new Event('daily-archive-changed'));
           window.dispatchEvent(new Event('daily-leaderboard-changed'));
+          refreshActiveDayRecord(completedDay);
         })
         .catch((error: unknown) => console.error('Could not save daily result:', error));
     }, () => activeAttemptNumber);
   }
 
   const hud = document.getElementById('hud');
-  if (hud) mountHud(hud, playStore, () => activeAttemptNumber);
+  if (hud) mountHud(hud, playStore, () => activeAttemptNumber, () => activeDay, () => activeDayRecord);
   const bank = document.getElementById('word-bank');
   const wordBank = bank ? mountWordBank(bank, playStore) : undefined;
   const stage = document.getElementById('game-container');
@@ -101,7 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const gameRef: { instance?: Game } = {};
-  let collapseHeader = () => {};
+  let collapseHeader: (gameOver?: boolean) => void = () => {};
   const startScreen = mountStartScreen(
     host,
     () => {
@@ -116,19 +139,25 @@ document.addEventListener('DOMContentLoaded', () => {
       resumeWpm('instructions');
       wordBank?.focusInput();
     },
-    () => collapseHeader(),
+    () => collapseHeader(true),
   );
+  showStartInstructions = () => {
+    startScreen.setDate(activeDay);
+    startScreen.show(false, false, true);
+  };
   mountSoundToggle(host);
   mountLeaderboard(host, () => activeDay);
   mountArchive(host, (date) => {
     activeDay = date;
+    activeAttemptNumber = null;
+    refreshActiveDayRecord(date);
+    window.dispatchEvent(new Event('typernator:active-day-changed'));
     startScreen.setDate(date);
     if (hasStarted() && playStore.get().status !== 'over') {
       gameRef.instance?.scene.pause('Game');
       pauseWpm('instructions');
     }
     startScreen.show(false, false, true);
-    showArchivePreview();
   }, (onConfirm) => {
     if (hasStarted() && playStore.get().status !== 'over') {
       startScreen.showConfirmation(
@@ -142,15 +171,17 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   const headerMenu = mountHeaderMenu(host, () => {
     wordBank?.blurInput();
-    const gameOver = playStore.get().status === 'over';
+    const snapshot = playStore.get();
+    const gameOver = snapshot.status === 'over';
     const canResume = hasStarted() && !gameOver;
+    const victoryWord = snapshot.status === 'bonus' ? snapshot.lastShot : '';
     if (canResume) {
       gameRef.instance?.scene.pause('Game');
       pauseWpm('instructions');
     }
-    startScreen.show(canResume, gameOver);
-    return canResume;
-  }, () => startScreen.begin());
+    startScreen.show(canResume, gameOver, false, victoryWord);
+    return gameOver ? 'game-over' : canResume ? 'paused' : false;
+  }, () => startScreen.begin(), () => startScreen.goBack());
   collapseHeader = headerMenu.collapse;
   gameRef.instance = new Game(config);
 });

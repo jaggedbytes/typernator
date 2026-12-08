@@ -753,6 +753,10 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): WordBankCont
     if (snapshot.status === 'over') return;
     if (snapshot.status === 'bonus' || roundSealed(snapshot)) {
       if (
+        (snapshot.status === 'bonus' && event.key === 'Tab') ||
+        ((event.key === ' ' || event.key === 'Enter') && event.target instanceof HTMLButtonElement)
+      ) return;
+      if (
         event.key === ' ' ||
         event.key === 'Enter' ||
         event.key === 'Tab' ||
@@ -771,8 +775,13 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): WordBankCont
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Tab') {
       event.preventDefault();
-      store.cycleAim(event.shiftKey ? -1 : 1);
-      playSound(navigateSound);
+      const targetCount = snapshot.blocks.filter((block) => !block.doomed).length;
+      if (targetCount < 2) {
+        playSound(rejectSound);
+      } else {
+        store.cycleAim(event.shiftKey ? -1 : 1);
+        playSound(navigateSound);
+      }
       return;
     }
     if (event.key === 'ArrowLeft') {

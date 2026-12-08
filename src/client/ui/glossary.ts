@@ -22,8 +22,8 @@ export function mountGlossary(host: HTMLElement): void {
   const panel = document.createElement('div');
   panel.className = 'glossary-card';
   wordLine = line('glossary-word', panel);
-  posLine = line('glossary-pos', panel);
   phoneticLine = line('glossary-phonetic', panel);
+  posLine = line('glossary-pos', panel);
   definitionLine = line('glossary-definition', panel);
   exampleLine = line('glossary-example', panel);
   card.append(panel);
@@ -42,10 +42,72 @@ function showLine(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
 }
 
+function showExample(element: HTMLElement, word: string, example: string): void {
+  element.hidden = example.length === 0;
+  const contentKey = JSON.stringify([word, example]);
+  if (element.dataset.contentKey === contentKey) return;
+  element.dataset.contentKey = contentKey;
+  element.replaceChildren();
+  if (!word || !example) {
+    element.append(example);
+    return;
+  }
+
+  const forms = new Set([word]);
+  if (/[bcdfghjklmnpqrstvwxyz]y$/i.test(word)) {
+    forms.add(`${word.slice(0, -1)}ies`);
+    forms.add(`${word.slice(0, -1)}iest`);
+    forms.add(`${word}ing`);
+  } else {
+    forms.add(`${word}s`);
+    forms.add(`${word}es`);
+    forms.add(`${word}ing`);
+    forms.add(/[e]$/i.test(word) ? `${word}st` : `${word}est`);
+    if (/e$/i.test(word)) forms.add(`${word.slice(0, -1)}ing`);
+    if (/[bcdfghjklmnpqrstvwxyz][aeiou][bcdfghjklmnpqrstvwxyz]$/i.test(word)) {
+      const final = word.slice(-1);
+      forms.add(`${word}${final}ing`);
+      forms.add(`${word}${final}est`);
+    }
+  }
+  const alternatives = [...forms]
+    .sort((left, right) => right.length - left.length)
+    .map((form) => form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  const matches = new RegExp(`\\b(?:${alternatives})\\b`, 'gi');
+  let cursor = 0;
+  for (const match of example.matchAll(matches)) {
+    const start = match.index;
+    element.append(example.slice(cursor, start));
+    const emphasis = document.createElement('em');
+    emphasis.textContent = match[0];
+    element.append(emphasis);
+    cursor = start + match[0].length;
+  }
+  element.append(example.slice(cursor));
+}
+
 function phoneticText(value: string): string {
   if (value.length === 0) return '';
   if (value.startsWith('/') && value.endsWith('/')) return value;
   return `/${value.replaceAll('/', '')}/`;
+}
+
+export function createGlossaryCard(word: string): HTMLElement {
+  const panel = document.createElement('div');
+  panel.className = 'glossary-card';
+  const wordElement = line('glossary-word', panel);
+  const phoneticElement = line('glossary-phonetic', panel);
+  const posElement = line('glossary-pos', panel);
+  const definitionElement = line('glossary-definition', panel);
+  const exampleElement = line('glossary-example', panel);
+  const gloss = glossFor(word);
+  showLine(wordElement, word);
+  showLine(phoneticElement, phoneticText(gloss?.phonetic ?? ''));
+  showLine(posElement, gloss?.pos ?? '');
+  showLine(definitionElement, gloss?.definition ?? '');
+  showExample(exampleElement, word, gloss?.example ?? '');
+  return panel;
 }
 
 /** Read the bundled gloss: pronunciation, part of speech, definition, and example. */
@@ -96,9 +158,9 @@ export function paintGlossary(snapshot: PlaySnapshot): void {
   place(card);
   const gloss = glossFor(word);
   showLine(wordLine, word);
-  showLine(posLine, gloss?.pos ?? '');
   showLine(phoneticLine, phoneticText(gloss?.phonetic ?? ''));
+  showLine(posLine, gloss?.pos ?? '');
   showLine(definitionLine, gloss?.definition ?? '');
-  showLine(exampleLine, gloss?.example ?? '');
+  showExample(exampleLine, word, gloss?.example ?? '');
   if (card.hidden || leaving) reveal();
 }

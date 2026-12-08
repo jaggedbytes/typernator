@@ -40,7 +40,8 @@ export function isArchivePreviewVisible(): boolean {
 
 export type StartScreenController = {
   begin: () => void;
-  show: (resume?: boolean, gameOver?: boolean, archivePreview?: boolean) => void;
+  goBack: () => void;
+  show: (resume?: boolean, gameOver?: boolean, archivePreview?: boolean, victoryWord?: string) => void;
   setDate: (day: string) => void;
   showConfirmation: (title: string, description: string, onConfirm: () => void) => void;
 };
@@ -54,6 +55,7 @@ export function mountStartScreen(
   const screen = document.createElement('div');
   screen.className = 'start-screen';
   instructionsVisible = true;
+  root.classList.add('is-header-pregame');
   screen.setAttribute('role', 'dialog');
   screen.setAttribute('aria-labelledby', 'start-title');
 
@@ -203,6 +205,10 @@ export function mountStartScreen(
     rules.append(item);
   }
 
+  const startInstructions = document.createElement('div');
+  startInstructions.className = 'start-instructions';
+  startInstructions.append(tagline, recommendation, controls, rules);
+
   const goBack = document.createElement('button');
   goBack.type = 'button';
   goBack.className = 'start-go-back';
@@ -267,6 +273,7 @@ export function mountStartScreen(
     exitTimer = 0;
     screen.hidden = true;
     screen.classList.remove('is-fading-out');
+    root.classList.remove('is-paused-glossary-on-top', 'is-header-pregame');
     instructionsVisible = false;
     archivePreviewVisible = false;
   };
@@ -399,12 +406,71 @@ export function mountStartScreen(
     dateLabel.setAttribute('aria-label', `${replayIcon.hidden ? '' : 'Replay '}${formatted}`);
   };
 
-  const show = (resume = false, gameOver = false, archivePreview = false) => {
+  const positionStartContent = () => {
+    panel.classList.remove('is-start-layout');
+    panel.style.removeProperty('--start-title-top');
+    panel.style.removeProperty('--start-title-left');
+    panel.style.removeProperty('--start-title-width');
+    panel.style.removeProperty('--start-content-left');
+    panel.style.removeProperty('--start-content-width');
+    panel.style.removeProperty('--start-instructions-top');
+    panel.style.removeProperty('--start-instructions-height');
+    const screenBounds = screen.getBoundingClientRect();
+    const panelBounds = panel.getBoundingClientRect();
+    const titleBounds = title.getBoundingClientRect();
+    const startBounds = start.getBoundingClientRect();
+    const titleTop = Math.max(0, titleBounds.top - screenBounds.top);
+    const titleLeft = Math.max(0, titleBounds.left - screenBounds.left);
+    const contentLeft = Math.max(0, panelBounds.left - screenBounds.left);
+    const instructionsTop = titleBounds.bottom - screenBounds.top + 20;
+    const startTop = startBounds.top - screenBounds.top;
+    const instructionsHeight = Math.max(0, startTop - instructionsTop - 40);
+    panel.style.setProperty('--start-title-top', `${titleTop}px`);
+    panel.style.setProperty('--start-title-left', `${titleLeft}px`);
+    panel.style.setProperty('--start-title-width', `${titleBounds.width}px`);
+    panel.style.setProperty('--start-content-left', `${contentLeft}px`);
+    panel.style.setProperty('--start-content-width', `${panelBounds.width}px`);
+    panel.style.setProperty('--start-instructions-top', `${instructionsTop}px`);
+    panel.style.setProperty('--start-instructions-height', `${instructionsHeight}px`);
+    panel.classList.add('is-start-layout');
+  };
+
+  const positionPausedContent = () => {
+    panel.classList.remove('is-paused-layout');
+    panel.style.removeProperty('--paused-title-top');
+    panel.style.removeProperty('--paused-instructions-top');
+    panel.style.removeProperty('--paused-instructions-height');
+    const screenBounds = screen.getBoundingClientRect();
+    const titleBounds = title.getBoundingClientRect();
+    const startBounds = start.getBoundingClientRect();
+    const titleOffset = screenBounds.height * 0.08;
+    const titleTop = Math.max(0, titleBounds.top - screenBounds.top + titleOffset);
+    const instructionsTop = titleBounds.bottom - screenBounds.top + titleOffset + 28;
+    const startTop = startBounds.top - screenBounds.top;
+    const instructionsHeight = Math.max(0, startTop - instructionsTop - 16);
+    panel.style.setProperty('--paused-title-top', `${titleTop}px`);
+    panel.style.setProperty('--paused-instructions-top', `${instructionsTop}px`);
+    panel.style.setProperty('--paused-instructions-height', `${instructionsHeight}px`);
+    panel.classList.add('is-paused-layout');
+  };
+
+  const show = (resume = false, gameOver = false, archivePreview = false, victoryWord = '') => {
     if (exitTimer) window.clearTimeout(exitTimer);
     transitioning = false;
     resumeMode = resume;
     instructionsVisible = true;
     archivePreviewVisible = archivePreview;
+    root.classList.toggle('is-header-pregame', !resume && !gameOver);
+    panel.classList.remove('is-paused-layout', 'is-start-layout');
+    panel.style.removeProperty('--paused-title-top');
+    panel.style.removeProperty('--paused-instructions-top');
+    panel.style.removeProperty('--paused-instructions-height');
+    const isPaused = resume && !gameOver;
+    const showVictoryGlossary = isPaused && victoryWord.length > 0;
+    title.textContent = isPaused ? 'GAME PAUSED' : 'typernator';
+    panel.classList.toggle('is-paused', isPaused);
+    panel.classList.toggle('is-showing-glossary', showVictoryGlossary);
+    root.classList.toggle('is-paused-glossary-on-top', showVictoryGlossary);
     goBack.hidden = !gameOver;
     restart.hidden = !resume || gameOver;
     setRestartDialogOpen(false);
@@ -414,7 +480,10 @@ export function mountStartScreen(
     screen.hidden = false;
     screen.classList.add('is-fading-in');
     void screen.offsetWidth;
+    if (isPaused) positionPausedContent();
+    else positionStartContent();
     window.requestAnimationFrame(() => screen.classList.remove('is-fading-in'));
+    if (archivePreview) window.dispatchEvent(new Event('typernator:show-archive-preview'));
     window.addEventListener('keydown', onKey, true);
     if (gameOver) goBack.focus();
     else start.focus();
@@ -424,7 +493,7 @@ export function mountStartScreen(
   restart.addEventListener('click', () => {
     if (restart.hidden || screen.hidden || transitioning) return;
     playSound(navigateSound);
-    showConfirmation('Restart level?', 'It will count as a new attempt.', () => begin(true));
+    showConfirmation('Restart level?', 'It will count as a new attempt.', () => show(false, false, true));
   });
   restartActions.addEventListener('pointerdown', clearConfirmationFocus);
   noRestart.addEventListener('click', () => {
@@ -450,12 +519,22 @@ export function mountStartScreen(
   pinToCursor(restart);
   pinToCursor(start);
 
+  window.addEventListener('resize', () => {
+    if (screen.hidden) return;
+    if (panel.classList.contains('is-paused-layout')) {
+      window.requestAnimationFrame(positionPausedContent);
+    } else if (panel.classList.contains('is-start-layout')) {
+      window.requestAnimationFrame(positionStartContent);
+    }
+  });
+
   setDate(utcDay());
-  panel.append(title, tagline, recommendation, controls, rules, goBack, restart, start);
+  panel.append(title, startInstructions, goBack, restart, start);
   screen.append(dateLabel, panel);
   root.append(screen, restartDialog);
+  positionStartContent();
   start.focus();
-  return { begin, show, setDate, showConfirmation };
+  return { begin, goBack: dismissToGameOver, show, setDate, showConfirmation };
 }
 
 function fillLine(item: HTMLElement, pieces: readonly Piece[], splitRight = false): void {

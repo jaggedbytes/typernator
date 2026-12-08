@@ -168,6 +168,36 @@ api.get('/daily/archive', async (c) => {
   }
 });
 
+api.get('/daily/archive/day', async (c) => {
+  const userId = context.userId;
+  if (!userId) return c.json<ErrorResponse>({ status: 'error', message: 'Sign in to view your archive.' }, 401);
+
+  const date = c.req.query('date');
+  if (!date || !isUtcDay(date) || date > utcDay()) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'A valid past or current UTC date is required.' }, 400);
+  }
+
+  try {
+    const installDay = await getInstallationDay();
+    if (date < installDay) {
+      return c.json<ErrorResponse>({ status: 'error', message: 'This day predates the subreddit installation.' }, 400);
+    }
+    const [attemptValue, bestValue] = await Promise.all([
+      redis.hGet(dailyAttemptsKey(userId), date),
+      redis.hGet(dailyBestKey(userId), date),
+    ]);
+    const entry: DailyArchiveEntry = {
+      date,
+      attempts: Math.max(0, Number.parseInt(attemptValue ?? '0', 10) || 0),
+      best: parseBestRun(bestValue),
+    };
+    return c.json(entry);
+  } catch (error) {
+    console.error(`Daily record read failed for ${date}:`, error);
+    return c.json<ErrorResponse>({ status: 'error', message: 'Could not load this day’s record.' }, 500);
+  }
+});
+
 api.get('/daily/leaderboard', async (c) => {
   const date = c.req.query('date');
   if (!date || !isUtcDay(date) || date > utcDay()) {

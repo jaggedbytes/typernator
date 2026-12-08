@@ -18,6 +18,14 @@ export async function loadDailyArchive(page: number, pageSize: 3): Promise<Daily
   return payload;
 }
 
+export async function loadDailyDay(date: string): Promise<DailyArchiveEntry> {
+  const response = await fetch(`/api/daily/archive/day?date=${encodeURIComponent(date)}`);
+  if (!response.ok) throw new Error(await errorMessage(response));
+  const payload: unknown = await response.json();
+  if (!isDailyArchiveEntry(payload)) throw new Error('The daily record response was invalid.');
+  return payload;
+}
+
 export async function loadDailyLeaderboard(date: string): Promise<DailyLeaderboardResponse> {
   const response = await fetch(`/api/daily/leaderboard?date=${encodeURIComponent(date)}`);
   if (!response.ok) throw new Error(await errorMessage(response));

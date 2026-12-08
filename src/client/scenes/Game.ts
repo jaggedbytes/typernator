@@ -20,9 +20,6 @@ import { noteBoardExploded, paintBankHealth } from '../ui/word-bank';
 
 primeSound(explodeSound);
 
-export function showArchivePreview(): void {
-  window.dispatchEvent(new Event('typernator:show-archive-preview'));
-}
 
 const BLOCK_WIDTH = 96;
 const BLOCK_HEIGHT = 36;

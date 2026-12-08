@@ -2,13 +2,16 @@ import navigateSound from '../assets/navigate.wav';
 import { playSound } from './sound';
 
 export type HeaderMenuController = {
-  collapse: () => void;
+  collapse: (gameOver?: boolean) => void;
 };
+
+type HeaderMenuOpenState = false | 'paused' | 'game-over';
 
 export function mountHeaderMenu(
   root: HTMLElement,
-  onOpen: () => boolean,
+  onOpen: () => HeaderMenuOpenState,
   onResume: () => void,
+  onGoBack: () => void,
 ): HeaderMenuController {
   const controls = Array.from(root.querySelectorAll<HTMLButtonElement>(
     '.archive-trigger, .leaderboard-trigger, .sound-trigger',
@@ -30,21 +33,24 @@ export function mountHeaderMenu(
   const icon = document.createElement('span');
   icon.className = 'header-menu-icon';
   icon.setAttribute('aria-hidden', 'true');
-  for (let index = 0; index < 2; index += 1) {
+  for (let index = 0; index < 3; index += 1) {
     icon.append(document.createElement('span'));
   }
   menu.append(tail, circle, icon);
 
   let hideTimer = 0;
   let isPaused = false;
-  const collapse = () => {
+  let isGameOver = false;
+  const collapse = (gameOver = false) => {
     if (hideTimer) window.clearTimeout(hideTimer);
     hideTimer = 0;
     menu.hidden = false;
     menu.getBoundingClientRect();
     isPaused = false;
-    root.classList.remove('is-header-paused');
-    icon.classList.remove('is-play');
+    isGameOver = false;
+    root.classList.remove('is-header-paused', 'is-header-game-over');
+    icon.classList.remove('is-play', 'is-back', 'is-hamburger');
+    if (gameOver) icon.classList.add('is-hamburger');
     menu.setAttribute('aria-label', 'Open menu');
     menu.setAttribute('aria-expanded', 'false');
     root.classList.add('is-header-collapsed');
@@ -53,14 +59,23 @@ export function mountHeaderMenu(
   };
 
   const expand = () => {
-    root.classList.remove('is-header-collapsed');
+    root.classList.remove('is-header-collapsed', 'is-header-paused', 'is-header-game-over');
+    icon.classList.remove('is-play', 'is-back', 'is-hamburger');
     menu.setAttribute('aria-expanded', 'true');
     for (const control of controls) control.inert = false;
-    isPaused = onOpen();
+    const openState = onOpen();
+    isPaused = openState === 'paused';
+    isGameOver = openState === 'game-over';
     if (isPaused) {
       root.classList.add('is-header-paused');
       icon.classList.add('is-play');
       menu.setAttribute('aria-label', 'Resume game');
+      return;
+    }
+    if (isGameOver) {
+      root.classList.add('is-header-game-over');
+      icon.classList.add('is-back');
+      menu.setAttribute('aria-label', 'Go back to Game Over');
       return;
     }
     menu.setAttribute('aria-label', 'Close menu');
@@ -73,6 +88,10 @@ export function mountHeaderMenu(
   menu.addEventListener('click', () => {
     if (isPaused) {
       onResume();
+      return;
+    }
+    if (isGameOver) {
+      onGoBack();
       return;
     }
     playSound(navigateSound);

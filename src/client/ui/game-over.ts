@@ -26,6 +26,9 @@ export function mountGameOver(
   const title = document.createElement('h1');
   title.textContent = 'Game over';
 
+  const details = document.createElement('div');
+  details.className = 'game-over-details';
+
   const summary = document.createElement('p');
   const highlights = document.createElement('div');
   highlights.className = 'game-over-highlights';
@@ -40,9 +43,23 @@ export function mountGameOver(
   });
   pinToCursor(again);
 
-  content.append(title, summary, highlights, again);
+  details.append(summary, highlights);
+  content.append(title, details, again);
   screen.append(content);
   root.append(screen);
+
+  const positionDetails = () => {
+    if (screen.hidden) return;
+    const screenBounds = screen.getBoundingClientRect();
+    const titleBounds = title.getBoundingClientRect();
+    const againBounds = again.getBoundingClientRect();
+    const detailsTop = titleBounds.bottom - screenBounds.top + 20;
+    const detailsHeight = Math.max(0, againBounds.top - screenBounds.top - detailsTop - 16);
+    content.style.setProperty('--game-over-details-top', `${detailsTop}px`);
+    content.style.setProperty('--game-over-details-height', `${detailsHeight}px`);
+  };
+
+  window.addEventListener('resize', positionDetails);
 
   let shown = false;
   const render = () => {
@@ -51,9 +68,13 @@ export function mountGameOver(
     screen.hidden = !over;
     summary.textContent = `Level ${snapshot.wave}`;
     paintHighlights(highlights, snapshot.score, getAttemptNumber(), currentElapsedMs());
+    if (over) {
+      positionDetails();
+      window.requestAnimationFrame(positionDetails);
+    }
     if (over && !shown) {
-      again.focus();
       onComplete(snapshot);
+      again.focus();
     }
     shown = over;
   };
@@ -77,7 +98,7 @@ function paintHighlights(
   const total = totalScore(score, faults);
   const next = [
     longest ? `Longest ${longest.word} ${longest.points}` : '',
-    best ? `Highest ${best.word} ${best.points} ${rarityMultiplier(best.word)}` : '',
+    best ? `MVP ${best.word} ${best.points} ${rarityMultiplier(best.word)}` : '',
     `Score ${score} ${faults} ${total}`,
     `Fault ${faults}`,
     `Attempt ${attemptNumber ?? '—'}`,
@@ -89,7 +110,7 @@ function paintHighlights(
   highlights.dataset.shown = next;
   highlights.replaceChildren();
   if (longest) appendWord(highlights, 'Longest', longest, !best);
-  if (best) appendWord(highlights, 'Highest', best, true);
+  if (best) appendWord(highlights, 'MVP', best, true);
   appendScore(highlights, score, faults, total);
   appendValue(highlights, 'Fault', String(faults), true);
   appendValue(highlights, 'Attempt', attemptNumber === null ? '—' : String(attemptNumber));
