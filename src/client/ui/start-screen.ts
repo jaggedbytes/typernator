@@ -218,15 +218,21 @@ export function mountStartScreen(
   const rules = document.createElement('ul');
   rules.className = 'start-rules';
 
-  const lines = [
-    'Clear the words or level to earn a Surge.',
-    'Surge: Longer words, harder hits. Clear list, earn a Super.',
-    'Super: Surge words that hit every block.',
+  const lines: { text: string; continuation?: string }[] = [
+    { text: 'Clear the Word Bank list or level to earn a Surge.' },
+    { text: 'Surge: Longer words, harder hits. Clear the Surge list, ', continuation: 'earn a Super.' },
+    { text: 'Super: Surge words that hit every block. Earn one every ', continuation: '5 levels.' },
   ];
 
   for (const line of lines) {
     const item = document.createElement('li');
-    appendWithTiers(item, line);
+    appendWithTiers(item, line.text);
+    if (line.continuation) {
+      const continuation = document.createElement('span');
+      continuation.className = 'start-rule-continuation';
+      appendWithTiers(continuation, line.continuation);
+      item.append(continuation);
+    }
     rules.append(item);
   }
 

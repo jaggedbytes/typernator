@@ -301,7 +301,6 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): WordBankCont
 
   let knownShuffles = store.get().shuffles;
   let knownSupers = store.get().superShuffles;
-  let knownLength = store.get().letterLength;
   let drainTimer = 0;
   let levelWon = store.get().blocks.every((block) => block.doomed);
   let pendingLevelPop = 0;
@@ -373,14 +372,12 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): WordBankCont
     shuffle.textContent = `Surge: ${shownShuffles}`;
     if (delta !== 0) floatCount(shuffle, delta);
     const superDelta = snapshot.superShuffles - knownSupers;
-    const finishedShuffleList = knownLength === SHUFFLE_LENGTH && superDelta > 0;
     knownSupers = snapshot.superShuffles;
-    knownLength = snapshot.letterLength;
     shuffle.classList.toggle('is-selected', shuffling);
     shuffle.setAttribute('aria-pressed', String(shuffling));
     shuffle.disabled = locked || (!shuffling && !supering && (shownShuffles <= 0 || !banking));
     superShuffle.textContent = `Super: ${snapshot.superShuffles}`;
-    if (finishedShuffleList || superDelta < 0) floatCount(superShuffle, superDelta, true);
+    if (superDelta !== 0) floatCount(superShuffle, superDelta, true);
     superShuffle.classList.toggle('is-selected', supering);
     superShuffle.setAttribute('aria-pressed', String(supering));
     superShuffle.disabled = locked || (!supering && snapshot.superShuffles <= 0);

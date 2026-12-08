@@ -2692,6 +2692,12 @@ body {
   .start-rules {
     margin-top: 24px;
   }
+
+  .start-rules li:nth-child(2) .start-rule-continuation,
+  .start-rules li:nth-child(3) .start-rule-continuation {
+    display: block;
+    margin-left: 7ch;
+  }
 }
 
 .start-surge {

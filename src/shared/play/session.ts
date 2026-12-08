@@ -70,7 +70,7 @@ export type PlaySnapshot = {
   seen: readonly string[];
   /** Shuffle lists earned by finishing a 3–5 letter list and not yet used. */
   shuffles: number;
-  /** Super shuffles earned by finishing a shuffle list and not yet used. */
+  /** Unused Super shuffles earned from shuffle lists or destroying the last block of every fifth level. */
   superShuffles: number;
   /** Set after the current Surge mode first spends a shuffle charge. */
   shuffleChargeSpent?: boolean;
@@ -632,7 +632,12 @@ function arrive(snapshot: PlaySnapshot, index: number, lastShot: string): PlaySn
 function removeBlock(snapshot: PlaySnapshot, index: number, score: number, lastShot: string): PlaySnapshot {
   const aimedId = snapshot.blocks[snapshot.aim]?.id;
   const blocks = snapshot.blocks.filter((_, blockIndex) => blockIndex !== index);
-  if (blocks.length === 0) return { ...snapshot, blocks, score, lastShot, aim: 0 };
+  if (blocks.length === 0) {
+    const superShuffles = snapshot.wave % 5 === 0 && snapshot.bankHp > 0
+      ? snapshot.superShuffles + 1
+      : snapshot.superShuffles;
+    return { ...snapshot, blocks, score, lastShot, aim: 0, superShuffles };
+  }
   const kept = blocks.findIndex((block) => block.id === aimedId && !block.doomed);
   const living = blocks.findIndex((block) => !block.doomed);
   return {

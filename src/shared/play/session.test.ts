@@ -852,6 +852,28 @@ test('the next level waits until every block from this one is gone', () => {
   assert.equal(new Set(done.snapshot.bank.map((word) => word.length)).size, 3);
 });
 
+test('every fifth level awards a Super as soon as its last block explodes', () => {
+  const destroyLastBlock = (wave: number, superShuffles = 0) => landLetter({
+    ...createSnapshot(1, wave),
+    blocks: [brick(1)],
+    superShuffles,
+  }, 1);
+
+  const fourth = destroyLastBlock(4);
+  assert.equal(fourth.blocks.length, 0);
+  assert.equal(fourth.superShuffles, 0);
+
+  const fifth = destroyLastBlock(5);
+  assert.equal(fifth.status, 'play');
+  assert.equal(fifth.superShuffles, 1);
+  const ready = startReadyRound(fifth);
+  assert.equal(ready.status, 'bonus');
+  assert.equal(ready.superShuffles, 1);
+
+  const tenth = destroyLastBlock(10, 2);
+  assert.equal(tenth.superShuffles, 3);
+});
+
 test('the mixed list refills, and a spent longer list returns to it', () => {
   const sizes = new Map<number, number>([
     [3, 5],
