@@ -874,6 +874,8 @@ function rarityBadge(word: string): HTMLElement | null {
 
 function createShot(chip: HTMLElement): HTMLElement {
   const rect = chip.getBoundingClientRect();
+  const chipStyle = getComputedStyle(chip);
+  const glyphFontSize = chipStyle.fontSize;
   const shot = document.createElement('span');
   shot.className = 'word-shot';
   shot.dataset.word = chip.dataset.word ?? '';
@@ -881,9 +883,11 @@ function createShot(chip: HTMLElement): HTMLElement {
   shot.style.top = `${rect.top}px`;
   shot.style.width = `${rect.width}px`;
   shot.style.height = `${rect.height}px`;
+  shot.style.borderWidth = chipStyle.borderTopWidth;
   for (const character of chip.dataset.word ?? '') {
     const glyph = document.createElement('span');
     glyph.className = 'shot-glyph';
+    glyph.style.fontSize = glyphFontSize;
     glyph.textContent = character;
     shot.append(glyph);
   }

@@ -58,11 +58,16 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
 
   const title = document.createElement('h1');
   title.id = 'start-title';
+  title.className = 'start-title';
   title.textContent = 'Typernator';
 
   const tagline = document.createElement('p');
   tagline.className = 'start-tagline';
   tagline.textContent = 'Type words, destroy blocks.';
+
+  const recommendation = document.createElement('p');
+  recommendation.className = 'start-recommendation';
+  recommendation.textContent = '(keyboard and screen > 480px recommended)';
 
   const controls = document.createElement('ul');
   controls.className = 'start-controls';
@@ -70,12 +75,14 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
   const controlLines: {
     label: string;
     mobileLabel?: string;
+    mobileKeys?: string;
     className?: string;
     keys: Piece[];
   }[] = [
     {
       label: 'Target Block:',
-      mobileLabel: 'Target Block: Tap',
+      mobileLabel: 'Target Block:',
+      mobileKeys: 'Tap',
       className: 'is-target-block-control',
       keys: [
         'Left', SPACE,
@@ -100,6 +107,8 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
     },
     {
       label: 'Switch Modes:',
+      mobileLabel: 'Switch Modes:',
+      mobileKeys: 'Tap',
       className: 'is-switch-mode-control',
       keys: [
         'Left', SPACE,
@@ -128,6 +137,12 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
       mobileLabel.className = 'start-label-mobile';
       mobileLabel.textContent = line.mobileLabel;
       item.append(mobileLabel);
+    }
+    if (line.mobileKeys) {
+      const mobileKeys = document.createElement('span');
+      mobileKeys.className = 'start-keys-mobile';
+      mobileKeys.textContent = line.mobileKeys;
+      item.append(mobileKeys);
     }
     item.append(keys);
     controls.append(item);
@@ -253,7 +268,7 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void, onResum
   pinToCursor(start);
 
   setDate(utcDay());
-  panel.append(title, tagline, controls, rules, start);
+  panel.append(title, tagline, recommendation, controls, rules, start);
   screen.append(dateLabel, panel);
   root.append(screen);
   start.focus();

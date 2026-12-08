@@ -1723,9 +1723,7 @@ body {
   }
 
   .length-step {
-    width: calc(30px * var(--game-element-scale));
-    height: calc(30px * var(--game-element-scale));
-    font-size: calc(17px * var(--game-element-scale));
+    display: none;
   }
 
   .nav-item {
@@ -1749,7 +1747,7 @@ body {
   }
 
   .word-shot {
-    border-width: calc(2px * var(--game-element-scale));
+    border-width: 1px;
   }
 
   .shot-glyph,
@@ -1764,47 +1762,76 @@ body {
   }
 
   .start-screen h1 {
-    font-size: 22px;
+    width: 100%;
+    font-size: clamp(40px, 13vw, 64px);
+    letter-spacing: 0.06em;
+    text-align: left;
+    white-space: nowrap;
   }
 
   .start-tagline {
     font-size: 13px;
   }
 
-  .start-label,
-  .start-label-mobile,
-  .start-keys {
+  .start-recommendation {
+    font-size: 11px;
+  }
+
+  .start-screen .start-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .start-screen .start-controls li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .start-controls .is-target-block-control {
+    order: 1;
+  }
+
+  .start-controls .is-switch-mode-control {
+    order: 2;
+  }
+
+  .start-controls .is-submit-word-control {
+    order: 3;
+  }
+
+  .start-screen .start-label,
+  .start-screen .start-keys {
+    display: none;
+  }
+
+  .start-screen .is-submit-word-control .start-keys {
+    display: flex;
+  }
+
+  .start-screen .start-label-mobile,
+  .start-screen .start-keys-mobile {
+    display: inline;
     font-size: 12px;
   }
 
-  .start-label-mobile {
-    display: none;
-  }
-
-  .start-target-block-control .start-label,
-  .start-target-block-control .start-keys,
-  .start-submit-word-control .start-label {
-    display: none;
-  }
-
-  .start-target-block-control .start-label-mobile,
-  .start-submit-word-control .start-label-mobile {
-    display: inline;
-  }
-
-  .start-controls .start-switch-mode-control {
-    display: none;
+  .start-screen .start-keys-mobile {
+    font-family: ui-monospace, 'Cascadia Code', monospace;
   }
 
   .start-keys kbd {
     font-size: 12px;
   }
 
-  .start-rules {
+  .start-screen .start-rules {
+    gap: 14px;
+    margin-top: 10px;
     font-size: 13px;
   }
 
-  .start-rules li:nth-child(2) {
+  .start-rules li:nth-child(2),
+  .start-rules li:nth-child(3) {
     padding-left: 7ch;
     text-indent: -7ch;
   }
@@ -2107,7 +2134,8 @@ body {
   }
 }
 
-.start-label-mobile {
+.start-label-mobile,
+.start-keys-mobile {
   display: none;
 }
 
@@ -2116,6 +2144,13 @@ body {
   font-family: ui-monospace, 'Cascadia Code', monospace;
   font-size: 16px;
   color: #f4efe4;
+}
+
+.start-recommendation {
+  margin: -10px 0 0;
+  color: #ffcf80;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 12px;
 }
 
 .start-screen kbd {

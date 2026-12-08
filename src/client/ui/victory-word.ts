@@ -28,7 +28,9 @@ function layoutWord(word: string): { screen: number; wordWidth: number } | null 
   const scale = Number.parseFloat(
     app ? getComputedStyle(app).getPropertyValue('--game-element-scale') : '1'
   ) || 1;
-  text.style.fontSize = `${height * TEXT_SCALE * scale}px`;
+  const mobile = window.matchMedia('(min-width: 320px) and (max-width: 480px)').matches;
+  const fontScale = mobile ? 1 : TEXT_SCALE * scale;
+  text.style.fontSize = `${height * fontScale}px`;
   return { screen: band.clientWidth, wordWidth: text.offsetWidth };
 }
 
