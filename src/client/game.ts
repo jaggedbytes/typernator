@@ -15,6 +15,7 @@ import { mountHud } from './ui/hud';
 import { mountStartScreen } from './ui/start-screen';
 import { mountArchive } from './ui/archive';
 import { mountLeaderboard } from './ui/leaderboard';
+import { mountSoundToggle } from './ui/sound-toggle';
 import { mountGlossary } from './ui/glossary';
 import { mountVictoryWord } from './ui/victory-word';
 import { mountWordBank } from './ui/word-bank';
@@ -97,5 +98,6 @@ document.addEventListener('DOMContentLoaded', () => {
     startScreen.show();
   });
   mountLeaderboard(host, () => activeDay);
+  mountSoundToggle(host);
   new Game(config);
 });

@@ -675,7 +675,8 @@ body {
 }
 
 .archive-trigger,
-.leaderboard-trigger {
+.leaderboard-trigger,
+.sound-trigger {
   position: absolute;
   top: 12px;
   right: 16px;
@@ -697,8 +698,20 @@ body {
   cursor: pointer;
 }
 
+.sound-trigger {
+  right: 265px;
+}
+
 .leaderboard-trigger {
   right: 126px;
+}
+
+.sound-trigger.is-sound-on {
+  color: #f4efe4;
+}
+
+.sound-trigger.is-sound-off {
+  color: #ff4d4d;
 }
 
 .header-icon {
@@ -711,6 +724,8 @@ body {
 .archive-trigger:focus-visible,
 .leaderboard-trigger:hover,
 .leaderboard-trigger:focus-visible,
+.sound-trigger:hover,
+.sound-trigger:focus-visible,
 .archive-close:hover,
 .archive-close:focus-visible,
 .leaderboard-close:hover,
@@ -1478,9 +1493,14 @@ body {
   }
 
   .archive-trigger,
-  .leaderboard-trigger {
+  .leaderboard-trigger,
+  .sound-trigger {
     gap: 0;
     padding: 8px 10px;
+  }
+
+  .sound-trigger {
+    right: 108px;
   }
 
   .leaderboard-trigger {
@@ -1736,7 +1756,13 @@ body {
 
 @media (max-width: 380px) {
   .leaderboard-trigger {
-    right: 62px;
+    right: 60px;
+    padding: 8px 9px;
+    font-size: 10px;
+  }
+
+  .sound-trigger {
+    right: 104px;
     padding: 8px 9px;
     font-size: 10px;
   }
