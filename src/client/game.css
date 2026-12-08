@@ -113,6 +113,16 @@ body {
   z-index: 45;
 }
 
+#app.is-paused-glossary-on-top .victory-word {
+  display: none;
+}
+
+#app.is-paused-glossary-on-top .start-screen {
+  z-index: auto;
+  opacity: 1;
+  transition: none;
+}
+
 .glossary[hidden] {
   display: none;
 }
@@ -653,7 +663,7 @@ body {
   z-index: 30;
   box-sizing: border-box;
   overflow: hidden;
-  background: rgba(16, 19, 26, 0.9);
+  background: #10131a;
   color: #f4efe4;
 }
 
@@ -672,7 +682,7 @@ body {
 
 .game-over h1 {
   position: absolute;
-  top: var(--game-over-title-top);
+  top: calc(var(--game-over-title-top) - 50px);
   right: 0;
   left: 0;
   margin: 0;
@@ -2628,7 +2638,8 @@ body {
 }
 
 .start-label {
-  align-self: center;
+  align-self: start;
+  margin-top: 5px;
 }
 
 .start-keys {
@@ -2871,6 +2882,7 @@ body {
 
 .start-panel.is-paused-layout > .start-title {
   position: absolute;
+  z-index: 51;
   top: var(--paused-title-top, 0px);
   right: 0;
   left: 0;
@@ -2878,9 +2890,10 @@ body {
 
 @media (max-height: 899px) {
   .start-panel.is-paused-layout > .start-title {
-    top: calc(clamp(47px, calc(20px + 8.5625vw), 62px) + 36px);
+    top: calc(clamp(47px, calc(20px + 8.5625vw), 62px) + 50px);
     right: 16px;
     left: auto;
+    z-index: 51;
     width: max-content;
     max-width: calc(100vw - 32px);
     font-size: 18px;
@@ -3139,4 +3152,16 @@ body {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+@media (min-width: 481px) and (max-height: 899px) {
+  .game-over {
+    --game-over-title-top: calc(28px + 4em);
+  }
+}
+
+@media (min-width: 481px) and (max-height: 799px) {
+  .game-over {
+    --game-over-title-top: calc(28px + 4em - 100px);
+  }
 }

@@ -56,17 +56,24 @@ function showExample(element: HTMLElement, word: string, example: string): void 
   const forms = new Set([word]);
   if (/[bcdfghjklmnpqrstvwxyz]y$/i.test(word)) {
     forms.add(`${word.slice(0, -1)}ies`);
+    forms.add(`${word.slice(0, -1)}ied`);
+    forms.add(`${word.slice(0, -1)}ier`);
     forms.add(`${word.slice(0, -1)}iest`);
     forms.add(`${word}ing`);
   } else {
+    const endsInE = /e$/i.test(word);
     forms.add(`${word}s`);
     forms.add(`${word}es`);
     forms.add(`${word}ing`);
-    forms.add(/[e]$/i.test(word) ? `${word}st` : `${word}est`);
-    if (/e$/i.test(word)) forms.add(`${word.slice(0, -1)}ing`);
+    forms.add(endsInE ? `${word}d` : `${word}ed`);
+    forms.add(endsInE ? `${word}r` : `${word}er`);
+    forms.add(endsInE ? `${word}st` : `${word}est`);
+    if (endsInE) forms.add(`${word.slice(0, -1)}ing`);
     if (/[bcdfghjklmnpqrstvwxyz][aeiou][bcdfghjklmnpqrstvwxyz]$/i.test(word)) {
       const final = word.slice(-1);
       forms.add(`${word}${final}ing`);
+      forms.add(`${word}${final}ed`);
+      forms.add(`${word}${final}er`);
       forms.add(`${word}${final}est`);
     }
   }

@@ -53,7 +53,7 @@ export function mountGameOver(
     const screenBounds = screen.getBoundingClientRect();
     const titleBounds = title.getBoundingClientRect();
     const againBounds = again.getBoundingClientRect();
-    const detailsTop = titleBounds.bottom - screenBounds.top + 20;
+    const detailsTop = titleBounds.bottom - screenBounds.top + 8;
     const detailsHeight = Math.max(0, againBounds.top - screenBounds.top - detailsTop - 16);
     content.style.setProperty('--game-over-details-top', `${detailsTop}px`);
     content.style.setProperty('--game-over-details-height', `${detailsHeight}px`);
