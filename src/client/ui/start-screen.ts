@@ -66,7 +66,7 @@ export function mountStartScreen(
   const title = document.createElement('h1');
   title.id = 'start-title';
   title.className = 'start-title';
-  title.textContent = 'Typernator';
+  title.textContent = 'typernator';
 
   const tagline = document.createElement('p');
   tagline.className = 'start-tagline';
@@ -84,25 +84,9 @@ export function mountStartScreen(
     mobileLabel?: string;
     mobileKeys?: string;
     className?: string;
+    splitRight?: boolean;
     keys: Piece[];
   }[] = [
-    {
-      label: 'Target Block:',
-      mobileLabel: 'Target Block:',
-      mobileKeys: 'Tap',
-      className: 'is-target-block-control',
-      keys: [
-        'Left', SPACE,
-        key('→', 'Right arrow'), '/',
-        key('Tab'),
-        SPACE, SPACE,
-        'Right', SPACE,
-        key('←', 'Left arrow'), '/',
-        key('Shift'),
-        '+',
-        key('Tab'),
-      ],
-    },
     {
       label: 'Submit Word:',
       mobileLabel: 'Submit Words:',
@@ -117,6 +101,7 @@ export function mountStartScreen(
       mobileLabel: 'Switch Modes:',
       mobileKeys: 'Tap',
       className: 'is-switch-mode-control',
+      splitRight: true,
       keys: [
         'Left', SPACE,
         key('<', 'Less than'), '/',
@@ -128,6 +113,24 @@ export function mountStartScreen(
         key('.', 'Period')
       ],
     },
+    {
+      label: 'Target Block:',
+      mobileLabel: 'Target Block:',
+      mobileKeys: 'Tap',
+      className: 'is-target-block-control',
+      splitRight: true,
+      keys: [
+        'Left', SPACE,
+        key('→', 'Right arrow'), '/',
+        key('Tab'),
+        SPACE, SPACE,
+        'Right', SPACE,
+        key('←', 'Left arrow'), '/',
+        key('Shift'),
+        '+',
+        key('Tab'),
+      ],
+    },
   ];
   for (const line of controlLines) {
     const item = document.createElement('li');
@@ -137,7 +140,7 @@ export function mountStartScreen(
     label.textContent = line.label;
     const keys = document.createElement('span');
     keys.className = 'start-keys';
-    fillLine(keys, line.keys);
+    fillLine(keys, line.keys, line.splitRight);
     item.append(label);
     if (line.mobileLabel) {
       const mobileLabel = document.createElement('span');
@@ -306,16 +309,23 @@ export function mountStartScreen(
   return { begin, show, setDate };
 }
 
-function fillLine(item: HTMLElement, pieces: readonly Piece[]): void {
+function fillLine(item: HTMLElement, pieces: readonly Piece[], splitRight = false): void {
+  let rightGroup: HTMLElement | undefined;
   for (const piece of pieces) {
+    if (splitRight && piece === 'Right' && !rightGroup) {
+      rightGroup = document.createElement('span');
+      rightGroup.className = 'start-keys-right';
+      item.append(rightGroup);
+    }
+    const destination = rightGroup ?? item;
     if (typeof piece === 'string') {
-      item.append(piece);
+      destination.append(piece);
       continue;
     }
     const cap = document.createElement('kbd');
     cap.textContent = piece.key;
     cap.setAttribute('aria-label', piece.name);
     if (piece.wide) cap.classList.add('is-wide');
-    item.append(cap);
+    destination.append(cap);
   }
 }

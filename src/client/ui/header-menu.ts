@@ -26,7 +26,7 @@ export function mountHeaderMenu(root: HTMLElement, onOpen: () => void): HeaderMe
   const icon = document.createElement('span');
   icon.className = 'header-menu-icon';
   icon.setAttribute('aria-hidden', 'true');
-  for (let index = 0; index < 3; index += 1) {
+  for (let index = 0; index < 2; index += 1) {
     icon.append(document.createElement('span'));
   }
   menu.append(tail, circle, icon);
