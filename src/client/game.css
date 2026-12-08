@@ -813,7 +813,9 @@ body {
   display: none;
 }
 
-.start-instruction-tabs[hidden] {
+.start-instruction-tabs[hidden],
+.start-instruction-tab[hidden],
+.start-instruction-panel[hidden] {
   display: none !important;
 }
 
@@ -2625,6 +2627,10 @@ body {
   display: contents;
 }
 
+.start-label {
+  align-self: center;
+}
+
 .start-keys {
   display: flex;
   flex-wrap: wrap;
@@ -2744,24 +2750,24 @@ body {
   display: none;
 }
 
-.start-panel:not(.is-paused) .start-instructions {
+.start-panel:not(.is-showing-glossary) .start-instructions {
   gap: 10px;
   overflow: visible;
 }
 
-.start-panel:not(.is-paused) .start-instruction-tabs {
+.start-panel:not(.is-showing-glossary) .start-instruction-tabs {
   display: flex;
   width: 100%;
   gap: 8px;
 }
 
 @media (min-width: 851px) {
-  .start-panel:not(.is-paused) .start-instruction-tabs {
+  .start-panel:not(.is-showing-glossary) .start-instruction-tabs {
     gap: 16px;
   }
 }
 
-.start-panel:not(.is-paused) .start-instruction-tab {
+.start-panel:not(.is-showing-glossary) .start-instruction-tab {
   min-width: 0;
   flex: 1 1 0;
   border: 1px solid #4a5368;
@@ -2774,65 +2780,65 @@ body {
   cursor: pointer;
 }
 
-.start-panel:not(.is-paused) .start-instruction-tab.is-active {
+.start-panel:not(.is-showing-glossary) .start-instruction-tab.is-active {
   border-color: #f4efe4;
   background: #f4efe4;
   color: #171a22;
 }
 
-.start-panel:not(.is-paused) .start-instruction-tab:focus-visible {
+.start-panel:not(.is-showing-glossary) .start-instruction-tab:focus-visible {
   outline: 2px solid #f4efe4;
   outline-offset: 2px;
 }
 
-.start-panel:not(.is-paused) .start-instruction-panels {
+.start-panel:not(.is-showing-glossary) .start-instruction-panels {
   display: grid;
   min-width: 0;
   margin-top: 10px;
 }
 
-.start-panel:not(.is-paused) .start-instruction-panel {
+.start-panel:not(.is-showing-glossary) .start-instruction-panel {
   display: block;
   grid-area: 1 / 1;
   min-width: 0;
 }
 
-.start-panel:not(.is-paused) .start-instruction-panel:not(.is-active):not(.is-entering):not(.is-exiting) {
+.start-panel:not(.is-showing-glossary) .start-instruction-panel:not(.is-active):not(.is-entering):not(.is-exiting) {
   display: none;
 }
 
-.start-panel:not(.is-paused) .start-instruction-panel-definition {
+.start-panel:not(.is-showing-glossary) .start-instruction-panel-definition {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.start-panel:not(.is-paused) .start-tagline,
-.start-panel:not(.is-paused) .start-recommendation {
+.start-panel:not(.is-showing-glossary) .start-tagline,
+.start-panel:not(.is-showing-glossary) .start-recommendation {
   margin: 0;
 }
 
-.start-panel:not(.is-paused) .start-controls {
+.start-panel:not(.is-showing-glossary) .start-controls {
   margin: 0;
   row-gap: 14px;
   line-height: 1.35;
 }
 
-.start-panel:not(.is-paused) .start-instruction-panel-controls.is-active .start-controls {
+.start-panel:not(.is-showing-glossary) .start-instruction-panel-controls.is-active .start-controls {
   row-gap: 14px;
 }
 
-.start-panel:not(.is-paused) .start-rules {
+.start-panel:not(.is-showing-glossary) .start-rules {
   margin: 0;
   gap: 6px;
   line-height: 1.35;
 }
 
-.start-panel:not(.is-paused) .start-instruction-panel.is-exiting {
+.start-panel:not(.is-showing-glossary) .start-instruction-panel.is-exiting {
   animation: start-instruction-fly-out-right 240ms ease both;
 }
 
-.start-panel:not(.is-paused) .start-instruction-panel.is-entering {
+.start-panel:not(.is-showing-glossary) .start-instruction-panel.is-entering {
   animation: start-instruction-fly-in-left 240ms ease both;
 }
 
@@ -2890,7 +2896,7 @@ body {
 
 @keyframes paused-title-fly-in {
   from {
-    opacity: 0;
+    opacity: 1;
     transform: translateX(100vw);
   }
   to {
@@ -2900,6 +2906,10 @@ body {
 }
 
 @keyframes paused-title-fly-out {
+  from {
+    opacity: 0.22;
+    transform: translateX(0);
+  }
   to {
     opacity: 0;
     transform: translateX(100vw);
@@ -2909,10 +2919,10 @@ body {
 @keyframes paused-title-pulse {
   0%,
   100% {
-    opacity: 0.22;
+    opacity: 1;
   }
   50% {
-    opacity: 1;
+    opacity: 0.22;
   }
 }
 
@@ -2954,6 +2964,17 @@ body {
 @media (max-width: 600px) {
   .start-panel.is-paused-layout .start-instructions {
     gap: 14px;
+  }
+}
+
+.start-panel.is-paused-layout:not(.is-showing-glossary) .start-instructions {
+  overflow: visible;
+}
+
+@media (max-height: 899px) {
+  .start-panel.is-paused.is-paused-layout:not(.is-showing-glossary) .start-instructions {
+    height: auto;
+    transform: translate(-50%, -50%);
   }
 }
 

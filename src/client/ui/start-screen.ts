@@ -282,17 +282,21 @@ export function mountStartScreen(
   startInstructions.append(instructionTabs, instructionPanels);
 
   const syncInstructionTabs = () => {
-    const tabsEnabled = !panel.classList.contains('is-paused');
+    const tabsEnabled = !panel.classList.contains('is-showing-glossary');
+    const hideDefinition = panel.classList.contains('is-paused') && tabsEnabled;
     instructionTabs.hidden = !tabsEnabled;
     for (const id of instructionPanelIds) {
       const tab = tabButtons.get(id);
       const content = instructionPanelElements.get(id);
       if (!tab || !content) continue;
+      const hidden = !tabsEnabled || (hideDefinition && id === 'definition');
       const active = id === activeInstructionPanel;
+      tab.hidden = hidden;
       tab.classList.toggle('is-active', active);
       tab.setAttribute('aria-selected', String(active));
-      tab.tabIndex = tabsEnabled ? 0 : -1;
-      content.setAttribute('aria-hidden', String(tabsEnabled && !active));
+      tab.tabIndex = hidden ? -1 : 0;
+      content.hidden = hidden;
+      content.setAttribute('aria-hidden', String(hidden || !active));
     }
   };
 
@@ -347,15 +351,17 @@ export function mountStartScreen(
     tabButtons.get(id)?.addEventListener('click', () => activateInstructionTab(id));
   }
   instructionTabs.addEventListener('keydown', (event) => {
-    const currentIndex = instructionPanelIds.indexOf(activeInstructionPanel);
+    const availableIds = instructionPanelIds.filter((id) => !tabButtons.get(id)?.hidden);
+    const currentIndex = availableIds.indexOf(activeInstructionPanel);
+    if (currentIndex < 0) return;
     const nextIndex = event.key === 'ArrowRight'
-      ? (currentIndex + 1) % instructionPanelIds.length
+      ? (currentIndex + 1) % availableIds.length
       : event.key === 'ArrowLeft'
-        ? (currentIndex + instructionPanelIds.length - 1) % instructionPanelIds.length
+        ? (currentIndex + availableIds.length - 1) % availableIds.length
         : -1;
     if (nextIndex < 0) return;
     event.preventDefault();
-    const nextId = instructionPanelIds[nextIndex];
+    const nextId = availableIds[nextIndex];
     if (nextId) activateInstructionTab(nextId, true);
   });
   syncInstructionTabs();
@@ -600,8 +606,11 @@ export function mountStartScreen(
     const titleBounds = title.getBoundingClientRect();
     const startBounds = start.getBoundingClientRect();
     const titleOffset = screenBounds.height * 0.08;
+    const isCompactPausedLayout = window.matchMedia('(max-height: 899px)').matches;
     const titleTop = Math.max(0, titleBounds.top - screenBounds.top + titleOffset - 12);
-    const instructionsTop = titleBounds.bottom - screenBounds.top + titleOffset + 28;
+    const instructionsTop = isCompactPausedLayout
+      ? screenBounds.height / 2
+      : titleBounds.bottom - screenBounds.top + titleOffset + 28;
     const startTop = startBounds.top - screenBounds.top;
     const instructionsHeight = Math.max(0, startTop - instructionsTop - 16);
     panel.style.setProperty('--paused-title-top', `${titleTop}px`);
@@ -636,9 +645,21 @@ export function mountStartScreen(
     pronunciation.hidden = isPaused;
     partOfSpeech.hidden = isPaused;
     panel.classList.toggle('is-paused', isPaused);
+    panel.classList.toggle('is-showing-glossary', showVictoryGlossary);
+    if (isPaused && !showVictoryGlossary) {
+      if (instructionAnimationTimer) window.clearTimeout(instructionAnimationTimer);
+      instructionAnimationTimer = 0;
+      activeInstructionPanel = 'controls';
+      for (const id of instructionPanelIds) {
+        const content = instructionPanelElements.get(id);
+        const active = id === activeInstructionPanel;
+        tabButtons.get(id)?.classList.toggle('is-active', active);
+        content?.classList.remove('is-entering', 'is-exiting');
+        content?.classList.toggle('is-active', active);
+      }
+    }
     if (isPaused) syncInstructionTabs();
     else resetInstructionTabs();
-    panel.classList.toggle('is-showing-glossary', showVictoryGlossary);
     root.classList.toggle('is-paused-glossary-on-top', showVictoryGlossary);
     goBack.hidden = !gameOver;
     restart.hidden = !resume || gameOver;
