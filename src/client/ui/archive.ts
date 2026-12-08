@@ -56,6 +56,9 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   dateInput.min = utcDay();
   dateInput.max = utcDay();
   dateInput.value = utcDay();
+  const dateField = document.createElement('div');
+  dateField.className = 'archive-date-field';
+  dateField.append(dateInput);
 
   const status = document.createElement('div');
   status.className = 'archive-status';
@@ -67,7 +70,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   retry.textContent = 'Archive jammed. Try again later or press here to retry.';
   retry.hidden = true;
   status.append(statusMessage, retry);
-  header.append(title, close, dateInput, status);
+  header.append(title, close, dateField, status);
 
   const list = document.createElement('div');
   list.className = 'archive-list';
@@ -326,6 +329,7 @@ function createArchiveLoadingRow(): HTMLDivElement {
   row.append(dots);
   return row;
 }
+
 
 function formatDay(day: string): string {
   const date = dateFromUtcDay(day);

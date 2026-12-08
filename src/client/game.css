@@ -1001,19 +1001,37 @@ body {
   justify-self: end;
 }
 
-.archive-date {
+.archive-date-field {
+  display: flex;
   grid-area: date;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  border: 1px solid #4a5368;
+  border-radius: 6px;
+  padding-right: 8px;
+  background: #10131a;
+}
+
+.archive-date {
+  position: relative;
+  display: block;
   align-self: start;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  border: 1px solid #4a5368;
-  border-radius: 6px;
-  padding: 7px 9px;
-  background: #10131a;
+  border: 0;
+  border-radius: 0;
+  padding: 7px 0 7px 9px;
+  background: transparent;
   color: #f4efe4;
   font: inherit;
   color-scheme: dark;
+}
+
+.archive-date::-webkit-date-and-time-value {
+  margin-inline: 4px;
 }
 
 .archive-header .archive-status {
