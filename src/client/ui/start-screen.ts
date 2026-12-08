@@ -3,6 +3,7 @@ import startSound from '../assets/start.wav';
 import { pinToCursor } from './pin-cursor';
 
 import { playSound, primeSound } from './sound';
+import { dateFromUtcDay, utcDay } from '../../shared/daily';
 
 
 primeSound(startSound);
@@ -23,11 +24,28 @@ export function hasStarted(): boolean {
   return started;
 }
 
-export function mountStartScreen(root: HTMLElement, onBegin: () => void): () => void {
+export type StartScreenController = {
+  begin: () => void;
+  show: () => void;
+  setDate: (day: string) => void;
+};
+
+export function mountStartScreen(root: HTMLElement, onBegin: () => void): StartScreenController {
   const screen = document.createElement('div');
   screen.className = 'start-screen';
   screen.setAttribute('role', 'dialog');
   screen.setAttribute('aria-labelledby', 'start-title');
+
+  const dateLabel = document.createElement('div');
+  dateLabel.className = 'start-date';
+
+  const replayIcon = document.createElement('span');
+  replayIcon.className = 'start-date-replay';
+  replayIcon.textContent = '↻';
+  replayIcon.setAttribute('aria-hidden', 'true');
+
+  const dateText = document.createElement('span');
+  dateLabel.append(replayIcon, dateText);
 
   const panel = document.createElement('div');
   panel.className = 'start-panel';
@@ -134,17 +152,15 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void): () => 
   start.textContent = 'Start game';
 
   const begin = () => {
-    if (!started) {
-      started = true;
-      screen.hidden = true;
-      window.removeEventListener('keydown', onKey, true);
-    }
+    started = true;
+    screen.hidden = true;
+    window.removeEventListener('keydown', onKey, true);
     playSound(startSound);
     onBegin();
   };
 
   const onKey = (event: KeyboardEvent) => {
-    if (!(event.target instanceof Node) || !screen.contains(event.target)) return;
+    if (screen.hidden || !(event.target instanceof Node) || !screen.contains(event.target)) return;
     if (event.target instanceof HTMLButtonElement && event.target !== start) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
@@ -152,15 +168,37 @@ export function mountStartScreen(root: HTMLElement, onBegin: () => void): () => 
     begin();
   };
 
+  const setDate = (day: string) => {
+    const date = dateFromUtcDay(day);
+    if (!date) return;
+    const formatted = new Intl.DateTimeFormat(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(date);
+    dateText.textContent = formatted;
+    replayIcon.hidden = day === utcDay();
+    dateLabel.setAttribute('aria-label', `${replayIcon.hidden ? '' : 'Replay '}${formatted}`);
+  };
+
+  const show = () => {
+    screen.hidden = false;
+    window.addEventListener('keydown', onKey, true);
+    start.focus();
+  };
+
   start.addEventListener('click', begin);
   window.addEventListener('keydown', onKey, true);
   pinToCursor(start);
 
+  setDate(utcDay());
   panel.append(title, tagline, controls, rules, start);
-  screen.append(panel);
+  screen.append(dateLabel, panel);
   root.append(screen);
   start.focus();
-  return begin;
+  return { begin, show, setDate };
 }
 
 function fillLine(item: HTMLElement, pieces: readonly Piece[]): void {

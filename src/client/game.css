@@ -636,6 +636,28 @@ body {
   display: none;
 }
 
+.start-date {
+  position: absolute;
+  top: 12px;
+  left: 20px;
+  display: flex;
+  box-sizing: border-box;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  color: #ffcf80;
+  font: 700 13px ui-monospace, 'Cascadia Code', monospace;
+}
+
+.start-date-replay {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.start-date-replay[hidden] {
+  display: none;
+}
+
 .start-panel {
   display: flex;
   flex-direction: column;
@@ -658,6 +680,12 @@ body {
   top: 12px;
   right: 16px;
   z-index: 50;
+  display: inline-flex;
+  box-sizing: border-box;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border: 1px solid #4a5368;
   border-radius: 999px;
   padding: 8px 14px;
@@ -671,6 +699,12 @@ body {
 
 .leaderboard-trigger {
   right: 126px;
+}
+
+.header-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
 }
 
 .archive-trigger:hover,
@@ -1438,6 +1472,20 @@ body {
 }
 
 @media (min-width: 320px) and (max-width: 480px) {
+  .header-trigger-label {
+    display: none;
+  }
+
+  .archive-trigger,
+  .leaderboard-trigger {
+    gap: 0;
+    padding: 8px 10px;
+  }
+
+  .leaderboard-trigger {
+    right: 62px;
+  }
+
   .archive-dialog {
     place-items: start center;
     overflow-y: auto;
@@ -1675,7 +1723,7 @@ body {
 
 @media (max-width: 380px) {
   .leaderboard-trigger {
-    right: 112px;
+    right: 62px;
     padding: 8px 9px;
     font-size: 10px;
   }
@@ -1773,6 +1821,7 @@ body {
   color: #171a22;
   font-family: ui-monospace, 'Cascadia Code', monospace;
   font-size: 14px;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;

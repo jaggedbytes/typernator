@@ -3,16 +3,22 @@ import type {
   DailyLeaderboardRankedEntry,
   DailyLeaderboardRun,
 } from '../../shared/daily';
+import { dateFromUtcDay } from '../../shared/daily';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import { loadDailyLeaderboard } from '../daily-api';
+import { createHeaderIcon } from './header-icon';
 import { pauseWpm, resumeWpm } from './wpm';
 
 export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string): void {
   const trigger = document.createElement('button');
   trigger.type = 'button';
   trigger.className = 'leaderboard-trigger';
-  trigger.textContent = 'Leaderboard';
+  trigger.setAttribute('aria-label', 'Leaderboard');
   trigger.setAttribute('aria-haspopup', 'dialog');
+  const triggerLabel = document.createElement('span');
+  triggerLabel.className = 'header-trigger-label';
+  triggerLabel.textContent = 'Leaderboard';
+  trigger.append(triggerLabel, createHeaderIcon('trophy'));
 
   const dialog = document.createElement('div');
   dialog.className = 'leaderboard-dialog';
@@ -134,7 +140,7 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
     if (open) {
       positionDialog();
       activeDay = getActiveDay();
-      titleDate.textContent = activeDay;
+      titleDate.textContent = formatLeaderboardDate(activeDay);
       pauseWpm('leaderboard');
       void refresh();
       close.focus();
@@ -172,6 +178,18 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
   window.addEventListener('daily-leaderboard-changed', () => {
     if (!dialog.hidden) void refresh();
   });
+}
+
+function formatLeaderboardDate(day: string): string {
+  const date = dateFromUtcDay(day);
+  if (!date) return day;
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
 }
 
 function createLoadingRow(rank: number): HTMLLIElement {

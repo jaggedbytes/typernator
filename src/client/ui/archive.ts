@@ -2,14 +2,19 @@ import type { DailyArchiveEntry, DailyArchivePage } from '../../shared/daily';
 import { dateFromUtcDay, daysBetweenUtcDays, utcDay } from '../../shared/daily';
 import { rarityMultiplier } from '../../shared/words/rarity';
 import { loadDailyArchive } from '../daily-api';
+import { createHeaderIcon } from './header-icon';
 import { pauseWpm, resumeWpm } from './wpm';
 
 export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => void): void {
   const trigger = document.createElement('button');
   trigger.type = 'button';
   trigger.className = 'archive-trigger';
-  trigger.textContent = 'Archive';
+  trigger.setAttribute('aria-label', 'Archive');
   trigger.setAttribute('aria-haspopup', 'dialog');
+  const triggerLabel = document.createElement('span');
+  triggerLabel.className = 'header-trigger-label';
+  triggerLabel.textContent = 'Archive';
+  trigger.append(triggerLabel, createHeaderIcon('archive'));
 
   const dialog = document.createElement('div');
   dialog.className = 'archive-dialog';

@@ -90,10 +90,11 @@ document.addEventListener('DOMContentLoaded', () => {
     mountGlossary(stage);
   }
 
-  const begin = mountStartScreen(host, startDailyRun);
+  const startScreen = mountStartScreen(host, startDailyRun);
   mountArchive(host, (date) => {
     activeDay = date;
-    begin();
+    startScreen.setDate(date);
+    startScreen.show();
   });
   mountLeaderboard(host, () => activeDay);
   new Game(config);
