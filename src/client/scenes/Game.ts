@@ -27,7 +27,7 @@ const SCORE_PILL_HEIGHT = 16;
 const SCORE_PILL_GAP = 8;
 const SHAKE_SECONDS = 0.2;
 const OVERKILL_SHAKE_SECONDS = 0.34;
-const DOT_RADIUS = 7;
+const DOT_RADIUS = 4.2;
 const PULSE_SECONDS = 3.2;
 const PULSE_FLOOR = 0.22;
 
@@ -829,7 +829,8 @@ function rainCenter(lane: number, columns: number, progress: number, width: numb
   const origin = width / 2 - ((count - 1) * pitch) / 2;
   const mobileScale = width <= 480 ? 0.95 : 1;
   const blockHeight = BLOCK_HEIGHT * Math.min(1, width / 480) * mobileScale;
-  const startY = top + blockHeight / 2;
+  const startOffset = 24 * Math.min(1, width / 480);
+  const startY = top + blockHeight / 2 + startOffset;
   const restY = height - blockHeight / 2;
   return {
     x: origin + lane * pitch,
