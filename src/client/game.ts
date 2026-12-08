@@ -185,7 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
     dailyAttemptRequest = Promise.resolve(null);
     refreshActiveDayRecord(date);
     window.dispatchEvent(new Event('typernator:active-day-changed'));
-    startScreen.setDate(date, true);
+    startScreen.setDate(date);
     if (shouldReserveAttempt) recordAttemptForNextRun(date);
     if (hasStarted() && playStore.get().status !== 'over') {
       gameRef.instance?.scene.pause('Game');
@@ -209,7 +209,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }, () => {
     archiveOpenedDuringPause = hasStarted() && playStore.get().status !== 'over' && startScreen.isPaused();
-  });
+  }, () => activeDay);
   const headerMenu = mountHeaderMenu(host, () => {
     wordBank?.blurInput();
     const snapshot = playStore.get();

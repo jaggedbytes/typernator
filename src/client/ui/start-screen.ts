@@ -46,7 +46,7 @@ export type StartScreenController = {
   begin: () => void;
   goBack: () => void;
   show: (resume?: boolean, gameOver?: boolean, archivePreview?: boolean, victoryWord?: string) => void;
-  setDate: (day: string, replay?: boolean) => void;
+  setDate: (day: string) => void;
   isPaused: () => boolean;
   showConfirmation: (title: string, description: string, onConfirm: () => void) => void;
 };
@@ -562,7 +562,7 @@ export function mountStartScreen(
     begin();
   };
 
-  const setDate = (day: string, replay = false) => {
+  const setDate = (day: string) => {
     const date = dateFromUtcDay(day);
     if (!date) return;
     const formatted = new Intl.DateTimeFormat(undefined, {
@@ -573,7 +573,7 @@ export function mountStartScreen(
       timeZone: 'UTC',
     }).format(date);
     dateText.textContent = formatted;
-    replayIcon.hidden = !replay && day === utcDay();
+    replayIcon.hidden = day === utcDay();
     dateLabel.setAttribute('aria-label', `${replayIcon.hidden ? '' : 'Replay '}${formatted}`);
   };
 

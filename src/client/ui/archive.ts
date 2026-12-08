@@ -15,6 +15,7 @@ export function mountArchive(
   onPlayDay: (date: string) => void,
   confirmLoad: (onConfirm: () => void) => void = (onConfirm) => onConfirm(),
   onOpen: () => void = () => {},
+  getActiveDay: () => string = utcDay,
 ): void {
   const trigger = document.createElement('button');
   trigger.type = 'button';
@@ -128,7 +129,8 @@ export function mountArchive(
   const updatePlayButton = () => {
     const selectedIsValid = selectedDate >= installDay && selectedDate <= today;
     const hasSelectedEntry = entries.some((entry) => entry.date === selectedDate);
-    play.disabled = loading || loadFailed || !selectedIsValid || !hasSelectedEntry;
+    const selectedIsActiveDay = selectedDate === getActiveDay();
+    play.disabled = loading || loadFailed || !selectedIsValid || !hasSelectedEntry || selectedIsActiveDay;
   };
 
   const render = (animateEntries = false) => {
