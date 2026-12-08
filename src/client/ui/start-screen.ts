@@ -42,7 +42,8 @@ export type StartScreenController = {
   begin: () => void;
   goBack: () => void;
   show: (resume?: boolean, gameOver?: boolean, archivePreview?: boolean, victoryWord?: string) => void;
-  setDate: (day: string) => void;
+  setDate: (day: string, replay?: boolean) => void;
+  isPaused: () => boolean;
   showConfirmation: (title: string, description: string, onConfirm: () => void) => void;
 };
 
@@ -391,7 +392,7 @@ export function mountStartScreen(
     begin();
   };
 
-  const setDate = (day: string) => {
+  const setDate = (day: string, replay = false) => {
     const date = dateFromUtcDay(day);
     if (!date) return;
     const formatted = new Intl.DateTimeFormat(undefined, {
@@ -402,7 +403,7 @@ export function mountStartScreen(
       timeZone: 'UTC',
     }).format(date);
     dateText.textContent = formatted;
-    replayIcon.hidden = day === utcDay();
+    replayIcon.hidden = !replay && day === utcDay();
     dateLabel.setAttribute('aria-label', `${replayIcon.hidden ? '' : 'Replay '}${formatted}`);
   };
 
@@ -444,7 +445,7 @@ export function mountStartScreen(
     const titleBounds = title.getBoundingClientRect();
     const startBounds = start.getBoundingClientRect();
     const titleOffset = screenBounds.height * 0.08;
-    const titleTop = Math.max(0, titleBounds.top - screenBounds.top + titleOffset);
+    const titleTop = Math.max(0, titleBounds.top - screenBounds.top + titleOffset - 12);
     const instructionsTop = titleBounds.bottom - screenBounds.top + titleOffset + 28;
     const startTop = startBounds.top - screenBounds.top;
     const instructionsHeight = Math.max(0, startTop - instructionsTop - 16);
@@ -461,6 +462,7 @@ export function mountStartScreen(
     instructionsVisible = true;
     archivePreviewVisible = archivePreview;
     root.classList.toggle('is-header-pregame', !resume && !gameOver);
+    if (!resume && !gameOver) window.dispatchEvent(new Event('typernator:show-start-navigation'));
     panel.classList.remove('is-paused-layout', 'is-start-layout');
     panel.style.removeProperty('--paused-title-top');
     panel.style.removeProperty('--paused-instructions-top');
@@ -534,7 +536,14 @@ export function mountStartScreen(
   root.append(screen, restartDialog);
   positionStartContent();
   start.focus();
-  return { begin, goBack: dismissToGameOver, show, setDate, showConfirmation };
+  return {
+    begin,
+    goBack: dismissToGameOver,
+    show,
+    setDate,
+    isPaused: () => resumeMode && instructionsVisible,
+    showConfirmation,
+  };
 }
 
 function fillLine(item: HTMLElement, pieces: readonly Piece[], splitRight = false): void {

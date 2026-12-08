@@ -533,7 +533,8 @@ export class Game extends Phaser.Scene {
 
     this.syncReveal(snapshot);
     const intro = !hasStarted() || snapshot.status === 'over';
-    this.syncIntroDot(intro || isArchivePreviewVisible(), width, height, top);
+    const showIntroDot = (!hasStarted() && snapshot.status !== 'over') || isArchivePreviewVisible();
+    this.syncIntroDot(showIntroDot, width, height, top);
     if (snapshot.status === 'over') {
       this.clearPlayfield();
       setActiveBlockAim(null);

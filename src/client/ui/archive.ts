@@ -14,6 +14,7 @@ export function mountArchive(
   root: HTMLElement,
   onPlayDay: (date: string) => void,
   confirmLoad: (onConfirm: () => void) => void = (onConfirm) => onConfirm(),
+  onOpen: () => void = () => {},
 ): void {
   const trigger = document.createElement('button');
   trigger.type = 'button';
@@ -233,6 +234,7 @@ export function mountArchive(
     else resumeWpm('archive');
 
     if (open) {
+      onOpen();
       positionDialog();
       positionMobileFooter();
       void refresh();

@@ -3,6 +3,7 @@ import { playSound } from './sound';
 
 export type HeaderMenuController = {
   collapse: (gameOver?: boolean) => void;
+  showNavigation: () => void;
 };
 
 type HeaderMenuOpenState = false | 'paused' | 'game-over';
@@ -58,6 +59,19 @@ export function mountHeaderMenu(
     menu.focus();
   };
 
+  const showNavigation = () => {
+    if (hideTimer) window.clearTimeout(hideTimer);
+    hideTimer = 0;
+    isPaused = false;
+    isGameOver = false;
+    root.classList.remove('is-header-collapsed', 'is-header-paused', 'is-header-game-over');
+    icon.classList.remove('is-play', 'is-back', 'is-hamburger');
+    menu.hidden = true;
+    menu.setAttribute('aria-label', 'Open menu');
+    menu.setAttribute('aria-expanded', 'false');
+    for (const control of controls) control.inert = false;
+  };
+
   const expand = () => {
     root.classList.remove('is-header-collapsed', 'is-header-paused', 'is-header-game-over');
     icon.classList.remove('is-play', 'is-back', 'is-hamburger');
@@ -91,6 +105,7 @@ export function mountHeaderMenu(
       return;
     }
     if (isGameOver) {
+      playSound(navigateSound);
       onGoBack();
       return;
     }
@@ -99,5 +114,5 @@ export function mountHeaderMenu(
   });
 
   root.append(menu);
-  return { collapse };
+  return { collapse, showNavigation };
 }

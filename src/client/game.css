@@ -242,12 +242,20 @@ body {
 }
 
 .hud-date {
+  display: flex;
   flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
   padding-right: 10px;
   color: #ffcf80;
   letter-spacing: normal;
   text-transform: none;
   white-space: nowrap;
+}
+
+.hud-date-replay {
+  font-size: 16px;
+  line-height: 1;
 }
 
 .hud-stats {
@@ -831,7 +839,7 @@ body {
 .leaderboard-trigger,
 .sound-trigger {
   position: absolute;
-  top: clamp(59px, calc(32px + 8.5625vw), 74px);
+  top: clamp(47px, calc(20px + 8.5625vw), 62px);
   right: 16px;
   z-index: 50;
   display: inline-flex;
@@ -887,7 +895,7 @@ body {
 
 .header-menu-toggle {
   position: absolute;
-  top: clamp(59px, calc(32px + 8.5625vw), 74px);
+  top: clamp(47px, calc(20px + 8.5625vw), 62px);
   right: 16px;
   z-index: 51;
   display: inline-flex;
@@ -961,7 +969,7 @@ body {
   z-index: 2;
   display: flex;
   gap: 4px;
-  padding-left: 8px;
+  padding-left: 10px;
 }
 
 .header-menu-icon span {
@@ -2859,6 +2867,11 @@ body {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+.game-over-restart:focus-visible {
+  outline: 2px solid #f4efe4;
+  outline-offset: 3px;
 }
 
 .level-preview {

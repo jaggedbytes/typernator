@@ -1,5 +1,5 @@
 import type { DailyArchiveEntry } from '../../shared/daily';
-import { dateFromUtcDay } from '../../shared/daily';
+import { dateFromUtcDay, utcDay } from '../../shared/daily';
 import type { PlaySnapshot, PlayStore } from '../../shared/play/session';
 import { hasStarted, isArchivePreviewVisible } from './start-screen';
 import { beginFaults, currentFaults, subscribeFaults } from './faults';
@@ -54,13 +54,24 @@ export function mountHud(
       ? `Best ${compact ? 'AT' : 'Attempt'}: #${best.attemptNumber ?? '—'} · ${scoreLabel} ${best.score}`
       : '';
     if (bestAttempt) labels.push(bestAttempt);
-    const dateLabel = formatHudDate(getActiveDay(), compactDate);
-    const next = `${dateLabel}\n${labels.join('\n')}`;
+    const activeDay = getActiveDay();
+    const dateLabel = formatHudDate(activeDay, compactDate);
+    const showReplayIcon = activeDay !== utcDay() || isArchivePreviewVisible();
+    const next = `${showReplayIcon}\n${dateLabel}\n${labels.join('\n')}`;
     if (next === shown) return;
     shown = next;
     const date = document.createElement('span');
     date.className = 'hud-date';
-    date.textContent = dateLabel;
+    if (showReplayIcon) {
+      const replayIcon = document.createElement('span');
+      replayIcon.className = 'hud-date-replay';
+      replayIcon.textContent = '↻';
+      replayIcon.setAttribute('aria-hidden', 'true');
+      date.append(replayIcon);
+    }
+    const dateText = document.createElement('span');
+    dateText.textContent = dateLabel;
+    date.append(dateText);
     const stats = document.createElement('span');
     stats.className = preGame ? 'hud-stats is-pregame' : 'hud-stats';
     for (const label of labels) {
@@ -78,6 +89,7 @@ export function mountHud(
   subscribeFaults(render);
   window.addEventListener('daily-attempt-recorded', render);
   window.addEventListener('typernator:active-day-changed', render);
+  window.addEventListener('typernator:show-archive-preview', render);
   window.addEventListener('typernator:daily-record-changed', render);
   window.setInterval(render, 1000);
   render();

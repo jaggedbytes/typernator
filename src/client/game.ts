@@ -158,19 +158,22 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   mountSoundToggle(host);
   mountLeaderboard(host, () => activeDay);
+  let archiveOpenedDuringPause = false;
   mountArchive(host, (date) => {
     activeDay = date;
     activeAttemptNumber = null;
     refreshActiveDayRecord(date);
     window.dispatchEvent(new Event('typernator:active-day-changed'));
-    startScreen.setDate(date);
+    startScreen.setDate(date, true);
     if (hasStarted() && playStore.get().status !== 'over') {
       gameRef.instance?.scene.pause('Game');
       pauseWpm('instructions');
     }
     startScreen.show(false, false, true);
   }, (onConfirm) => {
-    if (hasStarted() && playStore.get().status !== 'over') {
+    const shouldConfirm = archiveOpenedDuringPause;
+    archiveOpenedDuringPause = false;
+    if (shouldConfirm) {
       startScreen.showConfirmation(
         'Load Selected Day?',
         'Loading a new day will start a new game and count as an attempt to your current game. Are you sure?',
@@ -179,20 +182,24 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       onConfirm();
     }
+  }, () => {
+    archiveOpenedDuringPause = hasStarted() && playStore.get().status !== 'over' && startScreen.isPaused();
   });
   const headerMenu = mountHeaderMenu(host, () => {
     wordBank?.blurInput();
     const snapshot = playStore.get();
     const gameOver = snapshot.status === 'over';
-    const canResume = hasStarted() && !gameOver;
+    if (gameOver) return 'game-over';
+    const canResume = hasStarted();
     const victoryWord = snapshot.status === 'bonus' ? snapshot.lastShot : '';
     if (canResume) {
       gameRef.instance?.scene.pause('Game');
       pauseWpm('instructions');
     }
-    startScreen.show(canResume, gameOver, false, victoryWord);
-    return gameOver ? 'game-over' : canResume ? 'paused' : false;
-  }, () => startScreen.begin(), () => startScreen.goBack());
+    startScreen.show(canResume, false, false, victoryWord);
+    return canResume ? 'paused' : false;
+  }, () => startScreen.begin(), () => collapseHeader(true));
+  window.addEventListener('typernator:show-start-navigation', () => headerMenu.showNavigation());
   collapseHeader = headerMenu.collapse;
   gameRef.instance = new Game(config);
 });
