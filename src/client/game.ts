@@ -47,6 +47,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let activeDayRecord: DailyArchiveEntry | null = null;
   let activeDayRecordAvailable = false;
   let dailyAttemptRequest: Promise<number | null> = Promise.resolve(null);
+  let reservedAttemptDay: string | null = null;
+  let attemptGeneration = 0;
+  let archiveLoadAttemptConfirmed = false;
   let showStartInstructions = () => {};
 
   const refreshActiveDayRecord = (date: string) => {
@@ -68,6 +71,26 @@ document.addEventListener('DOMContentLoaded', () => {
         window.dispatchEvent(new Event('typernator:daily-record-changed'));
       });
   };
+
+  const recordAttemptForNextRun = (date: string) => {
+    reservedAttemptDay = date;
+    activeAttemptNumber = null;
+    const generation = ++attemptGeneration;
+    dailyAttemptRequest = recordDailyAttempt(date)
+      .then((attempts) => {
+        if (activeDay === date && generation === attemptGeneration) {
+          activeAttemptNumber = attempts;
+          window.dispatchEvent(new Event('daily-attempt-recorded'));
+          window.dispatchEvent(new Event('daily-archive-changed'));
+        }
+        return attempts;
+      })
+      .catch((error: unknown) => {
+        console.error('Could not save daily attempt:', error);
+        return null;
+      });
+  };
+
   refreshActiveDayRecord(activeDay);
 
   const startDailyRun = () => {
@@ -77,18 +100,9 @@ document.addEventListener('DOMContentLoaded', () => {
     beginWpm();
     beginPlayed();
     beginFaults();
-    activeAttemptNumber = null;
-    dailyAttemptRequest = recordDailyAttempt(activeDay)
-      .then((attempts) => {
-        activeAttemptNumber = attempts;
-        window.dispatchEvent(new Event('daily-attempt-recorded'));
-        window.dispatchEvent(new Event('daily-archive-changed'));
-        return attempts;
-      })
-      .catch((error: unknown) => {
-        console.error('Could not save daily attempt:', error);
-        return null;
-      });
+    const attemptAlreadyReserved = reservedAttemptDay === activeDay;
+    reservedAttemptDay = null;
+    if (!attemptAlreadyReserved) recordAttemptForNextRun(activeDay);
   };
 
   if (app) {
@@ -125,6 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
     () => activeDay,
     () => activeDayRecord,
     () => activeDayRecordAvailable,
+    () => reservedAttemptDay === activeDay,
   );
   const bank = document.getElementById('word-bank');
   const wordBank = bank ? mountWordBank(bank, playStore) : undefined;
@@ -151,6 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
       wordBank?.focusInput();
     },
     () => collapseHeader(true),
+    () => recordAttemptForNextRun(activeDay),
   );
   showStartInstructions = () => {
     startScreen.setDate(activeDay);
@@ -160,11 +176,17 @@ document.addEventListener('DOMContentLoaded', () => {
   mountLeaderboard(host, () => activeDay);
   let archiveOpenedDuringPause = false;
   mountArchive(host, (date) => {
+    const shouldReserveAttempt = archiveLoadAttemptConfirmed;
+    archiveLoadAttemptConfirmed = false;
     activeDay = date;
     activeAttemptNumber = null;
+    reservedAttemptDay = null;
+    attemptGeneration += 1;
+    dailyAttemptRequest = Promise.resolve(null);
     refreshActiveDayRecord(date);
     window.dispatchEvent(new Event('typernator:active-day-changed'));
     startScreen.setDate(date, true);
+    if (shouldReserveAttempt) recordAttemptForNextRun(date);
     if (hasStarted() && playStore.get().status !== 'over') {
       gameRef.instance?.scene.pause('Game');
       pauseWpm('instructions');
@@ -177,7 +199,10 @@ document.addEventListener('DOMContentLoaded', () => {
       startScreen.showConfirmation(
         'Load Selected Day?',
         'Loading a new day will start a new game and count as an attempt to your current game. Are you sure?',
-        onConfirm,
+        () => {
+          archiveLoadAttemptConfirmed = true;
+          onConfirm();
+        },
       );
     } else {
       onConfirm();

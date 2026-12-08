@@ -301,6 +301,7 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): WordBankCont
 
   let knownShuffles = store.get().shuffles;
   let knownSupers = store.get().superShuffles;
+  let pendingSuperPop = 0;
   let drainTimer = 0;
   let levelWon = store.get().blocks.every((block) => block.doomed);
   let pendingLevelPop = 0;
@@ -373,11 +374,16 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): WordBankCont
     if (delta !== 0) floatCount(shuffle, delta);
     const superDelta = snapshot.superShuffles - knownSupers;
     knownSupers = snapshot.superShuffles;
+    const milestoneSuper = superDelta > 0
+      && snapshot.wave % 5 === 0
+      && snapshot.status === 'play'
+      && snapshot.blocks.length === 0;
+    if (milestoneSuper) pendingSuperPop += superDelta;
+    else if (superDelta !== 0) floatCount(superShuffle, superDelta, true);
     shuffle.classList.toggle('is-selected', shuffling);
     shuffle.setAttribute('aria-pressed', String(shuffling));
     shuffle.disabled = locked || (!shuffling && !supering && (shownShuffles <= 0 || !banking));
     superShuffle.textContent = `Super: ${snapshot.superShuffles}`;
-    if (superDelta !== 0) floatCount(superShuffle, superDelta, true);
     superShuffle.classList.toggle('is-selected', supering);
     superShuffle.setAttribute('aria-pressed', String(supering));
     superShuffle.disabled = locked || (!supering && snapshot.superShuffles <= 0);
@@ -495,6 +501,11 @@ export function mountWordBank(root: HTMLElement, store: PlayStore): WordBankCont
       pendingLevelPop = 0;
       paintControls(snapshot, snapshot.status !== 'play' || roundSealed(snapshot));
       floatCount(shuffle, bonus);
+    }
+    if (pendingSuperPop > 0) {
+      const bonus = pendingSuperPop;
+      pendingSuperPop = 0;
+      floatCount(superShuffle, bonus, true);
     }
     if (pendingHealthGain > 0) {
       const bonus = pendingHealthGain;

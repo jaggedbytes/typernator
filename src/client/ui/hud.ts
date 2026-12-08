@@ -13,6 +13,7 @@ export function mountHud(
   getActiveDay: () => string,
   getDayRecord: () => DailyArchiveEntry | null,
   isDayRecordAvailable: () => boolean,
+  isUpcomingAttemptReserved: () => boolean = () => false,
 ): void {
   let shown = '';
   let sawOver = false;
@@ -39,7 +40,9 @@ export function mountHud(
     const attemptLabel = compact ? 'AT' : 'Attempt';
     const scoreLabel = compact ? 'SC' : 'Score';
     const nextAttempt = isDayRecordAvailable() ? (dayRecord?.attempts ?? 0) + 1 : null;
-    const attemptNumber = preGame ? nextAttempt : getAttemptNumber() ?? nextAttempt;
+    const attemptNumber = preGame
+      ? isUpcomingAttemptReserved() ? getAttemptNumber() ?? nextAttempt : nextAttempt
+      : getAttemptNumber() ?? nextAttempt;
     const labels = preGame
       ? [`${attemptLabel} #${attemptNumber ?? '..'}`]
       : [

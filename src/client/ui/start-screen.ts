@@ -55,7 +55,8 @@ export function mountStartScreen(
   root: HTMLElement,
   onBegin: () => void,
   onResume: () => void,
-  onGoBack: () => void
+  onGoBack: () => void,
+  onRestartConfirmed: () => void = () => {}
 ): StartScreenController {
   const screen = document.createElement('div');
   screen.className = 'start-screen';
@@ -436,7 +437,7 @@ export function mountStartScreen(
     exitTimer = 0;
     screen.hidden = true;
     screen.classList.remove('is-fading-out');
-    title.classList.remove('is-flying-out', 'is-paused-title-entering', 'is-paused-title-pulsing');
+    title.classList.remove('is-flying-out', 'is-paused-title-entering', 'is-paused-title-pulsing', 'is-compact-paused-title');
     root.classList.remove('is-paused-glossary-on-top', 'is-header-pregame');
     instructionsVisible = false;
     archivePreviewVisible = false;
@@ -507,9 +508,11 @@ export function mountStartScreen(
     if (screen.hidden || transitioning) return;
     setRestartDialogOpen(false);
     transitioning = true;
-    if (resumeMode && (title.classList.contains('is-paused-title-entering') || title.classList.contains('is-paused-title-pulsing'))) {
-      title.classList.remove('is-paused-title-entering', 'is-paused-title-pulsing');
+    if (resumeMode && title.classList.contains('is-compact-paused-title')) {
+      title.classList.remove('is-paused-title-entering', 'is-paused-title-pulsing', 'is-compact-paused-title');
       title.classList.add('is-flying-out');
+    } else {
+      title.classList.remove('is-paused-title-pulsing');
     }
     instructionsVisible = false;
     archivePreviewVisible = false;
@@ -639,13 +642,12 @@ export function mountStartScreen(
     panel.style.removeProperty('--paused-instructions-height');
     const isPaused = resume && !gameOver;
     const showVictoryGlossary = isPaused && victoryWord.length > 0;
-    title.classList.remove('is-flying-out', 'is-paused-title-entering', 'is-paused-title-pulsing');
-    if (
-      isPaused
-      && window.matchMedia('(max-height: 899px)').matches
-      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      title.classList.add('is-paused-title-entering');
+    const compactPausedTitle = window.matchMedia('(max-height: 899px)').matches;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    title.classList.remove('is-flying-out', 'is-paused-title-entering', 'is-paused-title-pulsing', 'is-compact-paused-title');
+    if (isPaused && !reducedMotion) {
+      title.classList.add(compactPausedTitle ? 'is-paused-title-entering' : 'is-paused-title-pulsing');
+      title.classList.toggle('is-compact-paused-title', compactPausedTitle);
     }
     titleWord.textContent = isPaused ? 'GAME PAUSED' : 'typernator';
     pronunciation.hidden = isPaused;
@@ -690,7 +692,10 @@ export function mountStartScreen(
   restart.addEventListener('click', () => {
     if (restart.hidden || screen.hidden || transitioning) return;
     playSound(navigateSound);
-    showConfirmation('Restart level?', 'It will count as a new attempt.', () => show(false, false, true));
+    showConfirmation('Restart level?', 'It will count as a new attempt.', () => {
+      onRestartConfirmed();
+      show(false, false, true);
+    });
   });
   restartActions.addEventListener('pointerdown', clearConfirmationFocus);
   noRestart.addEventListener('click', () => {
