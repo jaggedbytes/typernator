@@ -92,7 +92,7 @@ export class Game extends Phaser.Scene {
   }
 
   private get blockHeight(): number {
-    const mobileScale = this.scale.width <= 480 ? 0.85 : 1;
+    const mobileScale = this.scale.width <= 480 ? 0.95 : 1;
     return BLOCK_HEIGHT * this.elementScale * mobileScale;
   }
 
@@ -128,6 +128,11 @@ export class Game extends Phaser.Scene {
       this.drawBlocks(next, this.scale.width, this.scale.height, top);
     };
     this.unsubscribe = playStore.subscribe(draw);
+    this.cameras.main.roundPixels = this.scale.width > 480;
+    const resize = () => {
+      this.cameras.main.roundPixels = this.scale.width > 480;
+      draw();
+    };
     this.unsubscribeHit = onMissileHit((hit) => {
       const point = this.screenToGame(hit.x, hit.y);
       const dir = this.hitVector(hit.dx, hit.dy);
@@ -172,12 +177,12 @@ export class Game extends Phaser.Scene {
       playSound(navigateSound);
     };
     this.input.on('pointerdown', selectBlock);
-    this.scale.on('resize', draw);
+    this.scale.on('resize', resize);
     this.events.once('shutdown', () => {
       this.unsubscribe?.();
       this.unsubscribeHit?.();
       this.input.off('pointerdown', selectBlock);
-      this.scale.off('resize', draw);
+      this.scale.off('resize', resize);
       this.introDot?.remove();
     });
     draw();
@@ -758,13 +763,15 @@ export class Game extends Phaser.Scene {
   }
 
   private paintHp(block: Block, x: number, y: number, form: number, alpha: number) {
+    const mobileScale = this.scale.width <= 480 ? 0.8 : 1;
+    const fontSize = 18 * this.elementScale * mobileScale;
     const current = this.hpLabels.get(block.id);
     const label =
       current ??
       this.add
         .text(0, 0, '', {
           fontFamily: 'ui-monospace, Cascadia Code, monospace',
-          fontSize: `${18 * this.elementScale}px`,
+          fontSize: `${fontSize}px`,
           fontStyle: 'bold',
           color: '#ffffff',
         })
@@ -772,7 +779,7 @@ export class Game extends Phaser.Scene {
         .setDepth(2);
     if (!current) this.hpLabels.set(block.id, label);
     label.setVisible(true);
-    label.setFontSize(18 * this.elementScale);
+    label.setFontSize(fontSize);
     label.setAlpha(alpha);
     const cy = y + this.blockHeight / 2;
     const under = cy + this.dotRadius + 16 * this.elementScale;
@@ -820,7 +827,7 @@ function rainCenter(lane: number, columns: number, progress: number, width: numb
   const count = Math.max(1, columns);
   const pitch = Math.min(140, (width - 64) / count);
   const origin = width / 2 - ((count - 1) * pitch) / 2;
-  const mobileScale = width <= 480 ? 0.85 : 1;
+  const mobileScale = width <= 480 ? 0.95 : 1;
   const blockHeight = BLOCK_HEIGHT * Math.min(1, width / 480) * mobileScale;
   const startY = top + blockHeight / 2;
   const restY = height - blockHeight / 2;
