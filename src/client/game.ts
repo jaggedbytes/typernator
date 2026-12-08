@@ -118,6 +118,8 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     () => collapseHeader(),
   );
+  mountSoundToggle(host);
+  mountLeaderboard(host, () => activeDay);
   mountArchive(host, (date) => {
     activeDay = date;
     startScreen.setDate(date);
@@ -127,8 +129,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     startScreen.show(false);
   });
-  mountLeaderboard(host, () => activeDay);
-  mountSoundToggle(host);
   const headerMenu = mountHeaderMenu(host, () => {
     wordBank?.blurInput();
     const gameOver = playStore.get().status === 'over';
