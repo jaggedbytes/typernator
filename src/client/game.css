@@ -708,6 +708,23 @@ body {
   color: #3ddc84;
 }
 
+.start-screen h1::after {
+  display: inline-block;
+  width: 0.08em;
+  height: 0.8em;
+  margin-left: 0.12em;
+  background: currentColor;
+  content: '';
+  vertical-align: -0.04em;
+  animation: start-title-cursor-blink 1s steps(1, end) infinite;
+}
+
+@keyframes start-title-cursor-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 .archive-trigger,
 .leaderboard-trigger,
 .sound-trigger {
@@ -842,6 +859,7 @@ body {
   z-index: 2;
   display: flex;
   gap: 4px;
+  padding-left: 8px;
 }
 
 .header-menu-icon span {
@@ -1503,6 +1521,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .start-screen h1::after {
+    animation: none;
+  }
+
   .start-screen,
   .archive-trigger,
   .leaderboard-trigger,

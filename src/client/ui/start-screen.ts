@@ -162,9 +162,9 @@ export function mountStartScreen(
     Surge: 'start-surge',
     Super: 'start-super',
   };
-  
+
   const tierPattern = /(Surge|Super)/;
-  
+
   function appendWithTiers(parent: HTMLElement, text: string) {
     for (const part of text.split(tierPattern)) {
       if (!part) continue;
@@ -179,16 +179,16 @@ export function mountStartScreen(
       }
     }
   }
-  
+
   const rules = document.createElement('ul');
   rules.className = 'start-rules';
-  
+
   const lines = [
-    'Clear the Word Bank list or level to earn a Surge.',
+    'Clear the words or level to earn a Surge.',
     'Surge: Longer words, harder hits. Clear list, earn a Super.',
     'Super: Surge words that hit every block.',
   ];
-  
+
   for (const line of lines) {
     const item = document.createElement('li');
     appendWithTiers(item, line);
