@@ -57,9 +57,16 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   dateInput.max = utcDay();
   dateInput.value = utcDay();
 
-  const status = document.createElement('p');
+  const status = document.createElement('div');
   status.className = 'archive-status';
   status.setAttribute('role', 'status');
+  const statusMessage = document.createElement('span');
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'archive-retry';
+  retry.textContent = 'Archive jammed. Try again later or press here to retry.';
+  retry.hidden = true;
+  status.append(statusMessage, retry);
   header.append(title, close, dateInput, status);
 
   const list = document.createElement('div');
@@ -106,6 +113,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
   let hasNewer = false;
   let totalPages = 1;
   let loading = false;
+  let loadFailed = false;
   const mobileArchive = window.matchMedia('(min-width: 320px) and (max-width: 480px)');
   const desktopArchive = window.matchMedia('(min-width: 481px)');
   const pageSize = (): 3 => 3;
@@ -140,11 +148,15 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
     older.disabled = loading || !hasOlder;
     pageLabel.textContent = `${page + 1} of ${totalPages}`;
     status.hidden = false;
-    status.textContent = status.dataset.message || `Word lists archived since ${formatDay(installDay)}`;
+    statusMessage.textContent = loadFailed
+      ? ''
+      : status.dataset.message || `Word lists archived since ${formatDay(installDay)}`;
+    retry.hidden = loading || !loadFailed;
   };
 
   const refresh = async (requestedPage = page) => {
     loading = true;
+    loadFailed = false;
     status.dataset.message = '';
     render();
     try {
@@ -160,13 +172,19 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
       if (!entries.some((entry) => entry.date === selectedDate)) selectedDate = entries[0]?.date ?? today;
       dateInput.min = installDay;
       dateInput.max = today;
-    } catch (error) {
-      status.dataset.message = error instanceof Error ? error.message : 'Could not load your archive.';
+    } catch {
+      loadFailed = true;
     } finally {
       loading = false;
       render(true);
     }
   };
+
+  retry.addEventListener('click', () => {
+    playSound(softPress);
+    close.focus();
+    void refresh();
+  });
 
   const positionDialog = () => {
     if (mobileArchive.matches) return;
@@ -274,7 +292,7 @@ export function mountArchive(root: HTMLElement, onPlayDay: (date: string) => voi
       const rowButtons = list.querySelectorAll<HTMLButtonElement>(mobileArchive.matches
         ? '.archive-day-select, .archive-day-toggle'
         : '.archive-day-select');
-      const focusables = [close, dateInput, ...rowButtons, newer, older, play];
+      const focusables = [close, dateInput, ...(retry.hidden ? [] : [retry]), ...rowButtons, newer, older, play];
       const current = focusables.findIndex((element) => element === document.activeElement);
       const next = event.shiftKey
         ? (current <= 0 ? focusables.length - 1 : current - 1)

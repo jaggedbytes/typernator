@@ -50,14 +50,21 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
   titleDate.className = 'leaderboard-title-date';
   title.append(titleLabel, titleDate);
 
-  const status = document.createElement('p');
+  const status = document.createElement('div');
   status.className = 'leaderboard-status';
   status.setAttribute('role', 'status');
+  const statusMessage = document.createElement('span');
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'leaderboard-retry';
+  retry.textContent = 'Leaderboard jammed. Try again later or press here to retry.';
+  retry.hidden = true;
+  status.append(statusMessage, retry);
 
   const list = document.createElement('ol');
   list.className = 'leaderboard-list';
 
-  panel.append(close, title, list, status);
+  panel.append(close, title, status, list);
   dialog.append(panel);
   root.append(trigger, dialog);
 
@@ -70,6 +77,7 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
   let entries: DailyLeaderboardEntry[] = [];
   let currentPlayer: DailyLeaderboardRankedEntry | null = null;
   let loading = false;
+  let loadFailed = false;
   let activeDay = getActiveDay();
   const mobileLeaderboard = window.matchMedia('(min-width: 320px) and (max-width: 480px)');
 
@@ -104,27 +112,35 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
         }
       }
     }
-    status.hidden = loading;
-    status.textContent = loading
+    status.hidden = false;
+    statusMessage.textContent = loading || loadFailed
       ? ''
       : status.dataset.message ?? (entries.length === 0 ? 'No completed runs for this day yet.' : '');
+    retry.hidden = loading || !loadFailed;
   };
 
   const refresh = async () => {
     loading = true;
+    loadFailed = false;
     status.dataset.message = '';
     render();
     try {
       const leaderboard = await loadDailyLeaderboard(activeDay);
       entries = leaderboard.entries;
       currentPlayer = leaderboard.currentPlayer;
-    } catch (error) {
-      status.dataset.message = error instanceof Error ? error.message : 'Could not load the leaderboard.';
+    } catch {
+      loadFailed = true;
     } finally {
       loading = false;
       render();
     }
   };
+
+  retry.addEventListener('click', () => {
+    playSound(softPress);
+    close.focus();
+    void refresh();
+  });
 
   const positionDialog = () => {
     if (mobileLeaderboard.matches) return;
@@ -183,7 +199,12 @@ export function mountLeaderboard(root: HTMLElement, getActiveDay: () => string):
     } else if (event.key === 'Tab') {
       event.preventDefault();
       event.stopPropagation();
-      close.focus();
+      const focusable = retry.hidden ? [close] : [close, retry];
+      const current = focusable.findIndex((button) => button === document.activeElement);
+      const next = current < 0
+        ? 0
+        : (current + (event.shiftKey ? -1 : 1) + focusable.length) % focusable.length;
+      focusable[next]?.focus();
     } else {
       event.stopPropagation();
     }
