@@ -3,7 +3,7 @@ import { beginFaults, currentFaults, subscribeFaults } from './faults';
 import { beginPlayed } from './played';
 import { beginWpm, currentWpm, freezeWpm, pauseWpm, resumeWpm, subscribeWpm } from './wpm';
 
-export function mountHud(root: HTMLElement, store: PlayStore): void {
+export function mountHud(root: HTMLElement, store: PlayStore, getAttemptNumber: () => number | null): void {
   let shown = '';
   let sawOver = false;
 
@@ -22,9 +22,11 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
     } else if (snapshot.status === 'play') {
       resumeWpm();
     }
-    const compact = window.matchMedia('(min-width: 320px) and (max-width: 480px)').matches;
+    const compact = window.matchMedia('(min-width: 320px) and (max-width: 600px)').matches;
+    const attemptNumber = getAttemptNumber();
     const labels = [
       `${compact ? 'LV' : 'Level'} ${snapshot.wave}`,
+      `${compact ? 'AT' : 'Attempt'} #${attemptNumber ?? '…'}`,
       `${compact ? 'SC' : 'Score'} ${snapshot.score}`,
       `Fault ${currentFaults()}`,
       `WPM ${currentWpm()}`,
@@ -44,6 +46,7 @@ export function mountHud(root: HTMLElement, store: PlayStore): void {
   window.addEventListener('resize', render);
   subscribeWpm(render);
   subscribeFaults(render);
+  window.addEventListener('daily-attempt-recorded', render);
   window.setInterval(render, 1000);
   render();
 }

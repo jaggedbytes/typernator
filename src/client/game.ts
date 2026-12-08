@@ -91,7 +91,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const hud = document.getElementById('hud');
-  if (hud) mountHud(hud, playStore);
+  if (hud) mountHud(hud, playStore, () => activeAttemptNumber);
   const bank = document.getElementById('word-bank');
   const wordBank = bank ? mountWordBank(bank, playStore) : undefined;
   const stage = document.getElementById('game-container');
