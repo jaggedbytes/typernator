@@ -869,6 +869,24 @@ body {
   background: currentColor;
 }
 
+.header-menu-icon.is-play {
+  gap: 0;
+  padding-left: 8px;
+}
+
+.header-menu-icon.is-play::before {
+  width: 0;
+  height: 0;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-left: 10px solid currentColor;
+  content: '';
+}
+
+.header-menu-icon.is-play span {
+  display: none;
+}
+
 .is-header-collapsed .archive-trigger,
 .is-header-collapsed .leaderboard-trigger,
 .is-header-collapsed .sound-trigger {
@@ -877,9 +895,16 @@ body {
   transition: transform 280ms ease var(--header-collapse-delay);
 }
 
-.is-header-collapsed .header-menu-toggle:not([hidden]) {
+.is-header-collapsed .header-menu-toggle:not([hidden]),
+.is-header-paused .header-menu-toggle:not([hidden]) {
   opacity: 1;
   pointer-events: auto;
+}
+
+.is-header-paused .archive-trigger,
+.is-header-paused .leaderboard-trigger,
+.is-header-paused .sound-trigger {
+  transform: translateX(-46px);
 }
 
 .archive-trigger:hover,

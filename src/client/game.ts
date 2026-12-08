@@ -138,7 +138,8 @@ document.addEventListener('DOMContentLoaded', () => {
       pauseWpm('instructions');
     }
     startScreen.show(canResume, gameOver);
-  });
+    return canResume;
+  }, () => startScreen.begin());
   collapseHeader = headerMenu.collapse;
   gameRef.instance = new Game(config);
 });

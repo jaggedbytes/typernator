@@ -5,7 +5,11 @@ export type HeaderMenuController = {
   collapse: () => void;
 };
 
-export function mountHeaderMenu(root: HTMLElement, onOpen: () => void): HeaderMenuController {
+export function mountHeaderMenu(
+  root: HTMLElement,
+  onOpen: () => boolean,
+  onResume: () => void,
+): HeaderMenuController {
   const controls = Array.from(root.querySelectorAll<HTMLButtonElement>(
     '.archive-trigger, .leaderboard-trigger, .sound-trigger',
   ));
@@ -32,11 +36,15 @@ export function mountHeaderMenu(root: HTMLElement, onOpen: () => void): HeaderMe
   menu.append(tail, circle, icon);
 
   let hideTimer = 0;
+  let isPaused = false;
   const collapse = () => {
     if (hideTimer) window.clearTimeout(hideTimer);
     hideTimer = 0;
     menu.hidden = false;
     menu.getBoundingClientRect();
+    isPaused = false;
+    root.classList.remove('is-header-paused');
+    icon.classList.remove('is-play');
     menu.setAttribute('aria-label', 'Open menu');
     menu.setAttribute('aria-expanded', 'false');
     root.classList.add('is-header-collapsed');
@@ -46,9 +54,16 @@ export function mountHeaderMenu(root: HTMLElement, onOpen: () => void): HeaderMe
 
   const expand = () => {
     root.classList.remove('is-header-collapsed');
-    menu.setAttribute('aria-label', 'Close menu');
     menu.setAttribute('aria-expanded', 'true');
     for (const control of controls) control.inert = false;
+    isPaused = onOpen();
+    if (isPaused) {
+      root.classList.add('is-header-paused');
+      icon.classList.add('is-play');
+      menu.setAttribute('aria-label', 'Resume game');
+      return;
+    }
+    menu.setAttribute('aria-label', 'Close menu');
     hideTimer = window.setTimeout(() => {
       if (!root.classList.contains('is-header-collapsed')) menu.hidden = true;
       hideTimer = 0;
@@ -56,9 +71,12 @@ export function mountHeaderMenu(root: HTMLElement, onOpen: () => void): HeaderMe
   };
 
   menu.addEventListener('click', () => {
+    if (isPaused) {
+      onResume();
+      return;
+    }
     playSound(navigateSound);
     expand();
-    onOpen();
   });
 
   root.append(menu);
