@@ -181,10 +181,10 @@ test('a word is dealt once in a play and a list can be all common words', () => 
   };
   for (let step = 0; step < 3; step += 1) {
     for (const word of [...snapshot.bank]) snapshot = sendWord(snapshot, word, 5);
-    assert.equal(snapshot.shuffles, 1, `pass ${step}`);
+    assert.equal(snapshot.shuffles, step + 1, `pass ${step}`);
     remember(snapshot.bank);
     snapshot = useShuffle(snapshot, 5);
-    assert.equal(snapshot.shuffles, 0);
+    assert.equal(snapshot.shuffles, step + 1);
     remember(snapshot.bank);
     snapshot = leaveShuffle(snapshot, 5);
     remember(snapshot.bank);
@@ -256,7 +256,7 @@ test('a finished 3–5 list earns a shuffle, and the shuffle list does not', () 
   assert.ok(mixed.bank.every((word) => !start.bank.includes(word)));
 
   const shuffled = useShuffle(mixed, seed);
-  assert.equal(shuffled.shuffles, 0);
+  assert.equal(shuffled.shuffles, 1);
   assert.equal(shuffled.letterLength, SHUFFLE_LENGTH);
   assert.equal(shuffled.buffer, '');
   assert.ok(shuffled.bank.length > 0);
@@ -326,7 +326,7 @@ test('a super shuffle hits every block and is earned by finishing a shuffle list
   assert.equal(done.letterLength, MIXED_LENGTH);
   const superList = useSuperShuffle(done, seed);
   assert.equal(superList.letterLength, SUPER_LENGTH);
-  assert.equal(superList.superShuffles, 0);
+  assert.equal(superList.superShuffles, 1);
   assert.equal(superList.shuffles, done.shuffles);
   assert.ok(superList.bank.length > 0);
   assert.ok(superList.bank.reduce((sum, word) => sum + word.length, 0) <= SHUFFLE_LETTER_BUDGET);
@@ -338,17 +338,17 @@ test('a super shuffle hits every block and is earned by finishing a shuffle list
 
   const fromShuffle = useSuperShuffle({ ...shuffled, superShuffles: 1 }, seed);
   assert.equal(fromShuffle.letterLength, SUPER_LENGTH);
-  assert.equal(fromShuffle.superShuffles, 0);
+  assert.equal(fromShuffle.superShuffles, 1);
   assert.equal(useSuperShuffle(fromShuffle, seed), fromShuffle);
   const again = returnToSurge(fromShuffle, seed);
   assert.equal(again.letterLength, SHUFFLE_LENGTH);
-  assert.equal(again.superShuffles, 0);
+  assert.equal(again.superShuffles, 1);
   assert.equal(again.shuffles, fromShuffle.shuffles);
   assert.ok(again.bank.length > 0);
   assert.equal(returnToSurge(again, seed), again);
 });
 
-test('leaving a shuffle deals a new 3–5 list and keeps the charge spent', () => {
+test('leaving a shuffle deals a new 3–5 list and preserves its unused charge', () => {
   const seed = 9;
   let mixed: PlaySnapshot = { ...createSnapshot(seed, 3), blocks: [brick(500)] };
   const first = [...mixed.bank];
@@ -356,7 +356,7 @@ test('leaving a shuffle deals a new 3–5 list and keeps the charge spent', () =
   const earned = [...mixed.bank];
   const shuffled = useShuffle(mixed, seed);
   const back = leaveShuffle(shuffled, seed);
-  assert.equal(back.shuffles, 0);
+  assert.equal(back.shuffles, 1);
   assert.equal(back.letterLength, MIXED_LENGTH);
   assert.equal(back.bank.length, 5);
   assert.ok(back.bank.every((word) => STARTER_LENGTHS.includes(word.length)));
@@ -372,6 +372,57 @@ test('leaving a shuffle deals a new 3–5 list and keeps the charge spent', () =
     assert.ok(bank.every((word) => word.length > 5 || rarityMultiplier(word) >= 2));
     assert.equal(new Set(bank).size, bank.length);
   }
+});
+
+test('entering and leaving Surge or Super without a word preserves the charge', () => {
+  const seed = 21;
+  const mixed: PlaySnapshot = {
+    ...createSnapshot(seed, 1),
+    blocks: [brick(500)],
+    shuffles: 1,
+    superShuffles: 1,
+  };
+
+  const surge = useShuffle(mixed, seed);
+  assert.equal(surge.shuffles, 1);
+  assert.equal(sendWord(surge, 'not-a-word', seed), surge);
+  const backFromSurge = leaveShuffle(surge, seed);
+  assert.equal(backFromSurge.shuffles, 1);
+
+  const superMode = useSuperShuffle(mixed, seed);
+  assert.equal(superMode.superShuffles, 1);
+  assert.equal(fireWord(superMode, 'not-a-word', seed), superMode);
+  const backFromSuper = leaveShuffle(superMode, seed);
+  assert.equal(backFromSuper.superShuffles, 1);
+});
+
+test('the first valid Surge or Super word spends exactly one charge', () => {
+  const seed = 22;
+  const mixed: PlaySnapshot = {
+    ...createSnapshot(seed, 1),
+    blocks: [brick(500)],
+    shuffles: 2,
+    superShuffles: 2,
+  };
+
+  const surge = { ...useShuffle(mixed, seed), bank: ['planet', 'garden'] };
+  const firstSurgeWord = sendWord(surge, 'planet', seed);
+  assert.equal(firstSurgeWord.shuffles, 1);
+  assert.equal(firstSurgeWord.shuffleChargeSpent, true);
+  const secondSurgeWord = sendWord(firstSurgeWord, 'garden', seed);
+  assert.equal(secondSurgeWord.shuffles, 1);
+
+  const superMode = { ...useSuperShuffle(mixed, seed), bank: ['planet', 'garden'] };
+  const firstSuperWord = fireWord(superMode, 'planet', seed);
+  assert.equal(firstSuperWord.superShuffles, 1);
+  assert.equal(firstSuperWord.superShuffleChargeSpent, true);
+  const secondSuperWord = fireWord(firstSuperWord, 'garden', seed);
+  assert.equal(secondSuperWord.superShuffles, 1);
+
+  const returnedToSurge = returnToSurge(firstSuperWord, seed);
+  assert.equal(returnedToSurge.superShuffleChargeSpent, true);
+  const surgeWord = sendWord({ ...returnedToSurge, bank: ['planet'] }, 'planet', seed);
+  assert.equal(surgeWord.shuffles, 1);
 });
 
 test('a rarer word removes more hit points than its letters', () => {

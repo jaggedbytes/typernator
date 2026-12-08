@@ -72,6 +72,10 @@ export type PlaySnapshot = {
   shuffles: number;
   /** Super shuffles earned by finishing a shuffle list and not yet used. */
   superShuffles: number;
+  /** Set after the current Surge mode first spends a shuffle charge. */
+  shuffleChargeSpent?: boolean;
+  /** Set after the current Super mode first spends a Super charge. */
+  superShuffleChargeSpent?: boolean;
 };
 
 const MAX_BLOCKS = 4;
@@ -209,6 +213,8 @@ export function createSnapshot(seed: number, wave = 1, score = 0): PlaySnapshot 
     seen: bank,
     shuffles: 0,
     superShuffles: 0,
+    shuffleChargeSpent: false,
+    superShuffleChargeSpent: false,
   };
 }
 
@@ -251,7 +257,14 @@ function afterBankUse(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
   const superShuffles = snapshot.superShuffles + (snapshot.letterLength === SHUFFLE_LENGTH ? 1 : 0);
   const earned = { ...snapshot, shuffles, superShuffles };
   const ended = snapshot.status !== 'play' || roundWon(snapshot) || snapshot.blocks.length === 0;
-  if (ended) return { ...earned, letterLength: MIXED_LENGTH };
+  if (ended) {
+    return {
+      ...earned,
+      letterLength: MIXED_LENGTH,
+      shuffleChargeSpent: false,
+      superShuffleChargeSpent: false,
+    };
+  }
   const dealt = freshBank(
     earned,
     mixSeed(seed, snapshot.wave * 1000 + snapshot.score + snapshot.seen.length),
@@ -265,6 +278,8 @@ function afterBankUse(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
     buffer: '',
     keystroke: 'idle',
     missed: '',
+    shuffleChargeSpent: false,
+    superShuffleChargeSpent: false,
   };
 }
 
@@ -275,7 +290,7 @@ export function useShuffle(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
   return {
     ...snapshot,
     letterLength: SHUFFLE_LENGTH,
-    shuffles: snapshot.shuffles - 1,
+    shuffleChargeSpent: false,
     buffer: '',
     keystroke: 'idle',
     missed: '',
@@ -291,7 +306,7 @@ export function useSuperShuffle(snapshot: PlaySnapshot, seed: number): PlaySnaps
   return {
     ...snapshot,
     letterLength: SUPER_LENGTH,
-    superShuffles: snapshot.superShuffles - 1,
+    superShuffleChargeSpent: false,
     buffer: '',
     keystroke: 'idle',
     missed: '',
@@ -326,13 +341,36 @@ export function leaveShuffle(snapshot: PlaySnapshot, seed: number): PlaySnapshot
     missed: '',
     bank: dealt.bank,
     seen: dealt.seen,
+    shuffleChargeSpent: false,
+    superShuffleChargeSpent: false,
   };
+}
+
+function spendModeCharge(snapshot: PlaySnapshot): PlaySnapshot {
+  if (snapshot.letterLength === SHUFFLE_LENGTH && !snapshot.shuffleChargeSpent) {
+    return {
+      ...snapshot,
+      shuffles: Math.max(0, snapshot.shuffles - 1),
+      shuffleChargeSpent: true,
+    };
+  }
+  if (snapshot.letterLength === SUPER_LENGTH && !snapshot.superShuffleChargeSpent) {
+    return {
+      ...snapshot,
+      superShuffles: Math.max(0, snapshot.superShuffles - 1),
+      superShuffleChargeSpent: true,
+    };
+  }
+  return snapshot;
 }
 
 export function fireWord(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
   if (snapshot.status !== 'play' || roundWon(snapshot) || !snapshot.bank.includes(word)) return snapshot;
-  const bank = snapshot.bank.filter((entry) => entry !== word);
-  const hit = snapshot.letterLength === SUPER_LENGTH ? damageEveryBlock(snapshot, word) : damageAimed(snapshot, word.length, word);
+  const charged = spendModeCharge(snapshot);
+  const bank = charged.bank.filter((entry) => entry !== word);
+  const hit = charged.letterLength === SUPER_LENGTH
+    ? damageEveryBlock(charged, word)
+    : damageAimed(charged, word.length, word);
   if (hit.status === 'bonus' || hit.wave !== snapshot.wave) return withLevelShuffle(snapshot, { ...hit, bank });
   return withLevelShuffle(snapshot, afterBankUse({ ...hit, bank }, seed));
 }
@@ -357,9 +395,10 @@ export function submitWord(snapshot: PlaySnapshot, seed: number): PlaySnapshot {
 
 export function sendWord(snapshot: PlaySnapshot, word: string, seed: number): PlaySnapshot {
   if (snapshot.status !== 'play' || roundWon(snapshot) || !snapshot.bank.includes(word)) return snapshot;
-  const bank = snapshot.bank.filter((entry) => entry !== word);
   if (livingIndex(snapshot) < 0) return snapshot;
-  const reserved = reserveVolley({ ...snapshot, bank, buffer: '', keystroke: 'idle', missed: '' }, word);
+  const charged = spendModeCharge(snapshot);
+  const bank = charged.bank.filter((entry) => entry !== word);
+  const reserved = reserveVolley({ ...charged, bank, buffer: '', keystroke: 'idle', missed: '' }, word);
   return withLevelShuffle(snapshot, afterBankUse(reserved, seed));
 }
 
@@ -416,6 +455,8 @@ function startNextLevel(snapshot: PlaySnapshot): PlaySnapshot {
     buffer: '',
     keystroke: 'idle',
     missed: '',
+    shuffleChargeSpent: false,
+    superShuffleChargeSpent: false,
     blocks: blocksForLevel(wave),
     wave,
     score: snapshot.score + unpaidPoints(snapshot.blocks),
