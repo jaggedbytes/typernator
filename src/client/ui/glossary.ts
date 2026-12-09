@@ -9,6 +9,9 @@ let posLine: HTMLElement | null = null;
 let phoneticLine: HTMLElement | null = null;
 let definitionLine: HTMLElement | null = null;
 let exampleLine: HTMLElement | null = null;
+let glossaryPanel: HTMLElement | null = null;
+let attributionLine: HTMLElement | null = null;
+let displayedWord = '';
 let leaving = false;
 let generation = 0;
 
@@ -21,13 +24,24 @@ export function mountGlossary(host: HTMLElement): void {
 
   const panel = document.createElement('div');
   panel.className = 'glossary-card';
+  glossaryPanel = panel;
   wordLine = line('glossary-word', panel);
   phoneticLine = line('glossary-phonetic', panel);
   posLine = line('glossary-pos', panel);
   definitionLine = line('glossary-definition', panel);
   exampleLine = line('glossary-example', panel);
   card.append(panel);
+  attributionLine = line('glossary-attribution', card);
+  const attributionSource = document.createElement('span');
+  attributionSource.className = 'glossary-attribution-source';
+  attributionSource.textContent = 'via Kaikki.org, CC BY-SA 3.0.';
+  attributionLine.append('Definitions: English Wiktionary', attributionSource);
   host.append(card);
+  window.addEventListener('resize', () => {
+    if (!card || card.hidden) return;
+    place(card);
+    positionAttribution();
+  });
 }
 
 function line(className: string, parent: HTMLElement): HTMLElement {
@@ -35,6 +49,15 @@ function line(className: string, parent: HTMLElement): HTMLElement {
   element.className = className;
   parent.append(element);
   return element;
+}
+
+function positionAttribution(): void {
+  if (!card || !glossaryPanel || !attributionLine || card.hidden) return;
+  const hostBounds = card.getBoundingClientRect();
+  const panelBounds = glossaryPanel.getBoundingClientRect();
+  attributionLine.style.top = `${panelBounds.bottom - hostBounds.top}px`;
+  attributionLine.style.left = `${panelBounds.left - hostBounds.left}px`;
+  attributionLine.style.width = `${panelBounds.width}px`;
 }
 
 function showLine(element: HTMLElement, text: string): void {
@@ -153,7 +176,7 @@ function dismiss(): void {
   }, FADE_MS);
 }
 
-/** Keep the killing word's gloss over the marquee, then fade it out when the pause ends. */
+/** Keep the killing word's gloss and its attribution with the victory phase. */
 export function paintGlossary(snapshot: PlaySnapshot): void {
   if (!card || !wordLine || !posLine || !phoneticLine || !definitionLine || !exampleLine) return;
   const word = snapshot.lastShot;
@@ -163,6 +186,7 @@ export function paintGlossary(snapshot: PlaySnapshot): void {
     return;
   }
   place(card);
+  const shouldReposition = word !== displayedWord || card.hidden || leaving;
   const gloss = glossFor(word);
   showLine(wordLine, word);
   showLine(phoneticLine, phoneticText(gloss?.phonetic ?? ''));
@@ -170,4 +194,6 @@ export function paintGlossary(snapshot: PlaySnapshot): void {
   showLine(definitionLine, gloss?.definition ?? '');
   showExample(exampleLine, word, gloss?.example ?? '');
   if (card.hidden || leaving) reveal();
+  if (shouldReposition) positionAttribution();
+  displayedWord = word;
 }

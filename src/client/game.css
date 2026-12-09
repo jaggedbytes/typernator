@@ -203,6 +203,41 @@ body {
   margin-left: 4px;
 }
 
+.glossary-attribution {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding-top: 16px;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  color: #ffcf80;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: right;
+  transition: opacity 240ms ease, visibility 0s linear 240ms;
+}
+
+#app.is-paused-glossary-on-top .glossary-attribution {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 240ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glossary-attribution {
+    transition: none;
+  }
+}
+
+.glossary-attribution-source {
+  display: block;
+}
+
 .glossary-definition,
 .glossary-example {
   display: -webkit-box;
